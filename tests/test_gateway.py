@@ -234,15 +234,17 @@ async def test_tool_call_normalization_preserves_call_id_and_arguments(tmp_path)
 
 
 @pytest.mark.asyncio
-async def test_chat_accepts_more_than_64_function_tools_by_default(tmp_path):
+async def test_chat_forwards_more_than_1000_function_tools_by_default(tmp_path):
     tools = [
         {
             "type": "function",
             "function": {"name": f"tool_{index}", "parameters": {"type": "object", "properties": {}}},
         }
-        for index in range(65)
+        for index in range(1025)
     ]
-    async with make_env(tmp_path) as env:
+    config = config_data()
+    config["_test_model"]["context_window"] = 1_000_000
+    async with make_env(tmp_path, config=config) as env:
         issued = await create_key(env["client"])
         response = await env["client"].post(
             "/v1/chat/completions",

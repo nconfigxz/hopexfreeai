@@ -103,14 +103,59 @@ def test_tool_validation_reports_shape_and_count_separately():
     assert "HOPEXAI_MAX_TOOLS" in over_limit.value.message
 
 
-def test_default_tool_limit_is_128_and_can_be_configured(monkeypatch, tmp_path):
+def test_tool_count_is_unlimited_by_default_and_can_be_capped_explicitly(monkeypatch, tmp_path):
     monkeypatch.delenv("VERCEL", raising=False)
     monkeypatch.delenv("HOPEXAI_MAX_TOOLS", raising=False)
     monkeypatch.setenv("HOPEXAI_HOME", str(tmp_path))
-    assert Settings.from_env().max_tools == 128
+    assert Settings.from_env().max_tools is None
 
-    monkeypatch.setenv("HOPEXAI_MAX_TOOLS", "256")
-    assert Settings.from_env().max_tools == 256
+    monkeypatch.setenv("HOPEXAI_MAX_TOOLS", "10000")
+    assert Settings.from_env().max_tools == 10000
+
+    monkeypatch.setenv("HOPEXAI_MAX_TOOLS", "0")
+    assert Settings.from_env().max_tools == 0
+
+
+def test_large_function_tool_arrays_and_tool_call_histories_have_no_default_count_cap():
+    definitions = [
+        {
+            "type": "function",
+            "function": {"name": f"tool_{index}", "parameters": {"type": "object", "properties": {}}},
+        }
+        for index in range(1025)
+    ]
+    chat_request = parse_chat_request({
+        "model": "hopexai",
+        "messages": [{"role": "user", "content": "choose"}],
+        "tools": definitions,
+    }, 20)
+    assert len(chat_request.tools) == 1025
+
+    responses_tools = [
+        {"type": "function", "name": f"tool_{index}", "parameters": {"type": "object", "properties": {}}}
+        for index in range(1025)
+    ]
+    responses_request = parse_responses_request({
+        "model": "hopexai", "input": "choose", "tools": responses_tools,
+    }, 20)
+    assert len(responses_request.tools) == 1025
+
+    call_history = [
+        {
+            "id": f"call_{index}",
+            "type": "function",
+            "function": {"name": f"tool_{index}", "arguments": "{}"},
+        }
+        for index in range(65)
+    ]
+    history_request = parse_chat_request({
+        "model": "hopexai",
+        "messages": [
+            {"role": "user", "content": "choose"},
+            {"role": "assistant", "tool_calls": call_history},
+        ],
+    }, 20)
+    assert len(history_request.messages[1]["tool_calls"]) == 65
 
 
 def test_tool_choice_and_json_schema_cross_protocol_translation():
