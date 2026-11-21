@@ -25,6 +25,19 @@ def _int(name: str, default: int, minimum: int = 0, maximum: int = 2**31 - 1) ->
     return parsed
 
 
+def _optional_nonnegative_int(name: str) -> int | None:
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return None
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if parsed < 0:
+        raise RuntimeError(f"{name} must be a non-negative integer")
+    return parsed
+
+
 def _float(name: str, default: float, minimum: float = 0.0, maximum: float = 3600.0) -> float:
     value = os.getenv(name)
     if value is None:
@@ -75,7 +88,7 @@ class Settings:
     config_poll_interval: float = 2.0
     max_request_bytes: int = 2_097_152
     max_messages: int = 200
-    max_tools: int = 128
+    max_tools: int | None = None
     key_issue_per_hour: int = 3
     key_issue_per_day: int = 10
     api_key_requests_per_minute: int = 120
@@ -127,7 +140,7 @@ class Settings:
             config_poll_interval=_float("HOPEXAI_CONFIG_POLL_INTERVAL", 2.0, 0.1, 60.0),
             max_request_bytes=_int("HOPEXAI_MAX_REQUEST_BYTES", 2_097_152, 16_384, 50_000_000),
             max_messages=_int("HOPEXAI_MAX_MESSAGES", 200, 1, 10_000),
-            max_tools=_int("HOPEXAI_MAX_TOOLS", 128, 0, 1000),
+            max_tools=_optional_nonnegative_int("HOPEXAI_MAX_TOOLS"),
             key_issue_per_hour=_int("HOPEXAI_KEY_ISSUE_PER_HOUR", 3, 1, 1000),
             key_issue_per_day=_int("HOPEXAI_KEY_ISSUE_PER_DAY", 10, 1, 10_000),
             api_key_requests_per_minute=_int("HOPEXAI_API_KEY_RPM", 120, 1, 100_000),

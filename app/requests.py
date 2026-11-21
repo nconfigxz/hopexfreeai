@@ -129,8 +129,8 @@ def _validate_messages(messages: Any, max_messages: int) -> list[dict[str, Any]]
             "role", "content", "name", "tool_calls", "tool_call_id", "function_call", "reasoning_summary", "refusal"
         }}
         if "tool_calls" in normalized:
-            if not isinstance(normalized["tool_calls"], list) or len(normalized["tool_calls"]) > 64:
-                raise PublicAPIError(400, "assistant tool_calls must be an array of at most 64 items.", "invalid_request_error", "invalid_tool_calls", "messages")
+            if not isinstance(normalized["tool_calls"], list):
+                raise PublicAPIError(400, "assistant tool_calls must be an array.", "invalid_request_error", "invalid_tool_calls", "messages")
             for call in normalized["tool_calls"]:
                 if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
                     raise PublicAPIError(400, "Each tool call must contain a function object.", "invalid_request_error", "invalid_tool_calls", "messages")
@@ -141,7 +141,7 @@ def _validate_messages(messages: Any, max_messages: int) -> list[dict[str, Any]]
     return result
 
 
-def _validate_tools(tools: Any, max_tools: int) -> list[dict[str, Any]] | None:
+def _validate_tools(tools: Any, max_tools: int | None = None) -> list[dict[str, Any]] | None:
     if tools is None:
         return None
     if not isinstance(tools, list):
@@ -152,11 +152,11 @@ def _validate_tools(tools: Any, max_tools: int) -> list[dict[str, Any]] | None:
             "invalid_tools",
             "tools",
         )
-    if len(tools) > max_tools:
+    if max_tools is not None and len(tools) > max_tools:
         raise PublicAPIError(
             400,
             f"This request has {len(tools)} tools, but the configured maximum is {max_tools}. "
-            "Reduce the tools array or raise HOPEXAI_MAX_TOOLS (maximum 1000).",
+            "Reduce the tools array or increase HOPEXAI_MAX_TOOLS.",
             "invalid_request_error",
             "too_many_tools",
             "tools",
@@ -281,7 +281,7 @@ def _capabilities(
     return required
 
 
-def parse_chat_request(body: dict[str, Any], max_messages: int, max_tools: int, conversation_header: str | None = None) -> CanonicalRequest:
+def parse_chat_request(body: dict[str, Any], max_messages: int, max_tools: int | None = None, conversation_header: str | None = None) -> CanonicalRequest:
     _check_model(body)
     messages = _validate_messages(body.get("messages"), max_messages)
     tools = _validate_tools(body.get("tools"), max_tools)
@@ -413,7 +413,7 @@ def parse_responses_input(value: Any, max_messages: int) -> list[dict[str, Any]]
     return _validate_messages(messages, max_messages)
 
 
-def parse_responses_tools(tools: Any, max_tools: int) -> list[dict[str, Any]] | None:
+def parse_responses_tools(tools: Any, max_tools: int | None = None) -> list[dict[str, Any]] | None:
     if tools is None:
         return None
     if not isinstance(tools, list):
@@ -439,7 +439,7 @@ def parse_responses_tools(tools: Any, max_tools: int) -> list[dict[str, Any]] | 
 
 
 def parse_responses_request(
-    body: dict[str, Any], max_messages: int, max_tools: int, conversation_header: str | None = None,
+    body: dict[str, Any], max_messages: int, max_tools: int | None = None, conversation_header: str | None = None,
     previous_messages: list[dict[str, Any]] | None = None,
 ) -> CanonicalRequest:
     _check_model(body)

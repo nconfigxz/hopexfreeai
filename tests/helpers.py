@@ -223,7 +223,7 @@ async def make_env(
         config_poll_interval=0.1,
         max_request_bytes=2_097_152,
         max_messages=200,
-        max_tools=128,
+        max_tools=None,
         key_issue_per_hour=3,
         key_issue_per_day=10,
         api_key_requests_per_minute=1000,
