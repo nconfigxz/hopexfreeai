@@ -4,6 +4,7 @@ import copy
 
 import pytest
 
+from app.upstream import endpoint_url
 from tests.helpers import ProviderMock, config_data, make_env
 
 
@@ -52,6 +53,32 @@ async def test_account_quota_failure_falls_back_to_another_base_url(tmp_path, mo
         assert [call["host"] for call in calls] == ["provider-one.mock", "provider-two.mock"]
         assert response.json()["model"] == "hopexai"
         assert "provider-one" not in response.text and "provider-two" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_relative_chat_override_keeps_the_configured_version_prefix(tmp_path, monkeypatch):
+    config = config_data(api_format="openai_chat")
+    base = config["providers"][0]["base_urls"][0]
+    base["url"] = "https://provider.mock/v1"
+    base["endpoint_overrides"] = {"chat_completions": "chat/completions"}
+    provider = ProviderMock(models=[config["_test_model"]])
+
+    async with make_env(tmp_path, provider, config) as env:
+        deterministic_first(monkeypatch)
+        key = await issue_key(env["client"])
+        response = await env["client"].post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": "hopexai", "messages": [{"role": "user", "content": "hello"}]},
+        )
+
+    assert response.status_code == 200, response.text
+    completion_paths = [
+        call["path"] for call in provider.calls
+        if call.get("method") == "POST" and call.get("body", {}).get("model") == "provider-internal-model"
+    ]
+    assert completion_paths == ["/v1/chat/completions"]
+    assert endpoint_url("https://openrouter.ai/api/v1", "chat/completions") == "https://openrouter.ai/api/v1/chat/completions"
 
 
 @pytest.mark.asyncio

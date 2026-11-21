@@ -9,22 +9,23 @@ One Vercel project serves the landing page and runs the FastAPI API. There is no
 ### 1. Download, extract, and edit the active config
 
 1. Download the HopeXAI ZIP and extract it. Keep the project files together at the repository root; do not upload the ZIP as a single file.
-2. Open **`config/hopexai.config.yaml`**. Replace the example provider URL and placeholder API key with values supported by your provider. Keep the provider's exact documented API base URL and model format.
+2. Open **`config/hopexai.config.yaml`** and verify each provider's base URL, API format, and endpoint match that provider's documentation. Keep provider secrets in Vercel environment variables; this active config already uses `${VARIABLE_NAME}` references. For `endpoint_overrides`, a path without a leading slash is relative to the base URL path; a leading slash starts at the origin root.
 3. The included defaults request **4,096 output tokens** and enforce a HopeXAI maximum of **8,192**. If an upstream rejects an output-token parameter or limit, HopeXAI can switch to a recognized alternative parameter or retry with progressively lower limits, up to ten bounded retries, but only for a definite pre-output validation rejection. Known smaller model context windows are handled before selection. Streaming retries happen before the first token is sent to the client; HopeXAI never restarts a stream after output has begun. An unrelated invalid request is not silently modified.
 4. For OpenAI Chat-compatible providers, use `api_format: openai_chat`. For OpenAI Responses-compatible providers, use `api_format: openai_responses`. For Anthropic Messages-compatible providers, use `api_format: anthropic` and the provider's documented auth settings (often `x-api-key`, not Bearer auth). Only mark capabilities as supported when the provider confirms them.
 
-**Keep provider credentials out of a public GitHub repository.** The safest setup is to keep a reference in the active config and store the actual secret in Vercel:
+**Never put provider credentials in Git, YAML, client settings, or browser code.** The active config keeps the real secrets in Vercel environment variables. Add the variable(s) for each enabled provider:
 
-```yaml
-        api_keys:
-          - ${HOPEXAI_PROVIDER_API_KEY}
-```
+- `HOPEXAI_XKIRO_API_KEY`
+- `HOPEXAI_OPENROUTER_API_KEY`
+- `HOPEXAI_NVIDIA_API_KEY`
+- `HOPEXAI_TOKENHARBOR_API_KEY`
+- `HOPEXAI_GOOGLE_GEMINI_API_KEY`
 
-Then add `HOPEXAI_PROVIDER_API_KEY` as a server-side Vercel environment variable. HopeXAI resolves `${VARIABLE_NAME}` references in provider `api_keys` at runtime. You can also put a key directly in the YAML if you choose, but then it is part of your Git history and deployed source bundle; use a private repository and rotate the key if it is ever exposed. The ZIP contains only a placeholder, never a real provider key.
+Each provider's `api_keys` entry references its corresponding `${VARIABLE_NAME}`. HopeXAI resolves those references server-side at startup. An enabled provider whose referenced variable is missing prevents the configuration from loading, so either set its secret or disable that provider in the YAML. The generated HopeXAI client key (`hx_v1...`) and `HOPEXAI_MASTER_KEY` do not replace upstream provider API keys.
 
 ### 2. Push the extracted project to GitHub
 
-Create a GitHub repository and upload the **contents** of the extracted folder. A private repository is recommended, especially if you put a provider key directly in the YAML. With Git installed, the commands from the project directory are:
+Create a GitHub repository and upload the **contents** of the extracted folder. A private repository is recommended for source control, but never put provider secrets in the YAML or Git history. With Git installed, the commands from the project directory are:
 
 ```bash
 git init -b main
@@ -34,7 +35,7 @@ git remote add origin https://github.com/YOUR-ACCOUNT/YOUR-REPOSITORY.git
 git push -u origin main
 ```
 
-If you change `api_keys` to `${HOPEXAI_PROVIDER_API_KEY}`, the actual provider key remains in Vercel rather than GitHub. Do not commit `.env` files, local databases, or a generated `private/master.key`.
+The active config already references server-side provider variables. Do not commit `.env` files, local databases, or a generated `private/master.key`.
 
 ### 3. Import the repository into Vercel and set environment variables
 
@@ -48,7 +49,9 @@ In **Project → Settings → Environment Variables**, add this required variabl
   python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
   ```
 
-  Paste the generated value into Vercel; do not put it in the provider YAML or browser code. Keep it unchanged across deployments. Changing it invalidates every HopeXAI API key already issued. If using the safer `${HOPEXAI_PROVIDER_API_KEY}` config entry, also add **`HOPEXAI_PROVIDER_API_KEY`** as a Vercel environment variable. Add any other referenced provider key variables the same way.
+  Paste the generated value into Vercel; do not put it in the provider YAML or browser code. Keep it unchanged across deployments. Changing it invalidates every HopeXAI API key already issued.
+
+Also add the provider variables listed in step 1 for every enabled provider. Set them for Production (and Preview too only if you test preview deployments), then redeploy so the function can use them.
 
 Choose **Production** for the live deployment. Add variables for Preview only if you will test preview deployments, ideally with separate test credentials. After adding or changing an environment variable, redeploy: Vercel applies changed values to new deployments.
 
@@ -58,7 +61,7 @@ No `DATABASE_URL`, second backend URL, proxy secret, or `HOPEXAI_CONFIG_YAML` va
 
 Deploy the imported project. In Vercel's **Settings → Domains**, use or assign `hopexfreeai.vercel.app` to this project if that domain is available in your Vercel account. The site and API share the same origin; the API base URL displayed by the page is `https://hopexfreeai.vercel.app/v1`.
 
-Open the deployed site and select **Generate API key**. Copy the key immediately; it is shown once. Use it as a Bearer token:
+Open the deployed site and select **Generate API key**. Copy the key immediately; it is shown once. That key authenticates your client to HopeXAI; the server separately needs valid upstream provider credentials from the Vercel variables above. Use the HopeXAI key as a Bearer token:
 
 ```bash
 curl https://hopexfreeai.vercel.app/v1/chat/completions \
