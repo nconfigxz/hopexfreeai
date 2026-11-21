@@ -30,6 +30,8 @@ providers:
           - sk-xt-e59ec5a08c84c4bf809f6d5c4d4515532823686bd696fbd9
         api_format: openai_chat
         model_discovery: true
+        endpoint_overrides:
+          chat_completions: /chat/completions
         # Keep only capabilities that the provider confirms in its documentation.
         default_capabilities:
           chat: true
@@ -54,6 +56,8 @@ providers:
           - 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
         api_format: openai_chat
         model_discovery: true
+        endpoint_overrides:
+          chat_completions: /chat/completions
         default_capabilities:
           chat: true
           streaming: true
@@ -72,6 +76,8 @@ providers:
           - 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
         api_format: openai_chat
         model_discovery: true
+        endpoint_overrides:
+          chat_completions: /chat/completions
         default_capabilities:
           chat: true
           streaming: true
@@ -94,6 +100,8 @@ providers:
           - thk_live__CCr5SDnJG2WeIic29eJ3RTqnma0aHbGBe4ZovcLcWHyWo7r9X95VANtFb7uFdgR
         api_format: openai_chat
         model_discovery: true
+        endpoint_overrides:
+          chat_completions: /chat/completions
         default_capabilities:
           chat: true
           streaming: true
