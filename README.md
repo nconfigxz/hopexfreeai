@@ -72,6 +72,12 @@ curl https://hopexfreeai.vercel.app/v1/chat/completions \
 
 `GET /v1/models` returns only the public `hopexai` name. Requests are served by the same Vercel project as the landing page.
 
+#### Function tools
+
+HopeXAI supports OpenAI-compatible function tools on both public request endpoints. Chat Completions expects `tools` to be a JSON array such as `[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{}}}}]`; Responses expects the corresponding array form with `name` and `parameters` at the top level of each function item. `tool_choice` supports `auto`, `none`, `required`, or a declared function.
+
+The gateway accepts up to **128 tools per request by default**. Set `HOPEXAI_MAX_TOOLS` from 0 to 1000 to change that cap; requests are still subject to the 2 MB body-size limit. The `tools` value must be an array, not a single object. Only function tools are currently supported (not provider-specific MCP or computer-use tool types). Requests containing tools are routed only to upstream models whose metadata or configuration confirms `function_calling`; configure that capability only when the provider supports it. HopeXAI does not silently remove tools and retry, because that would change the request's meaning.
+
 ### 5. If key generation fails
 
 The refreshed project includes a Vercel-mode key-issuance smoke test. Key issuance requires the stable `HOPEXAI_MASTER_KEY`; if the site was deployed without it, add the variable and redeploy. Also check that `config/hopexai.config.yaml` is present in the GitHub repository and that any `${...}` provider-key references have matching Vercel environment variables. For a continuing 500/503, open the latest Vercel deployment's **Function/Runtime Logs** and check the startup/configuration error. The page now shows the HTTP status, API error code when present, and request ID to help find the matching log entry; never send anyone your API key or provider credentials.

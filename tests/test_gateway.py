@@ -29,6 +29,8 @@ async def test_home_key_generation_and_public_model_listing(tmp_path):
         assert page.status_code == 200
         assert "HopeXAI" in page.text
         assert "Generate API key" in page.text
+        assert 'id="announcement"' in page.text
+        assert 'aria-atomic="true"' in page.text
         assert "provider" not in page.text.lower()
         css = await client.get("/static/site.css")
         assert css.status_code == 200
@@ -37,9 +39,15 @@ async def test_home_key_generation_and_public_model_listing(tmp_path):
         assert "body { position: fixed; inset: 0; }" in css.text
         assert "background-color: #ececec" in css.text
         assert ".button.is-pressed" in css.text
+        assert "prefers-reduced-motion: reduce" in css.text
+        assert ".key-section { animation:" in css.text
         script = await client.get("/static/site.js")
         assert script.status_code == 200
         assert "x-request-id" in script.text
+        assert "expandFlowElement(result" in script.text
+        assert "collapseNotice()" in script.text
+        assert "setFeedback('API key generated" not in script.text
+        assert "API key generated. Copy it now." in script.text
 
         issued = await create_key(client)
         key = issued["api_key"]
@@ -223,6 +231,31 @@ async def test_tool_call_normalization_preserves_call_id_and_arguments(tmp_path)
         assert call["function"]["name"] == "lookup"
         assert call["function"]["arguments"] == '{"city":"Cebu"}'
         assert response.json()["model"] == "hopexai"
+
+
+@pytest.mark.asyncio
+async def test_chat_accepts_more_than_64_function_tools_by_default(tmp_path):
+    tools = [
+        {
+            "type": "function",
+            "function": {"name": f"tool_{index}", "parameters": {"type": "object", "properties": {}}},
+        }
+        for index in range(65)
+    ]
+    async with make_env(tmp_path) as env:
+        issued = await create_key(env["client"])
+        response = await env["client"].post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {issued['api_key']}"},
+            json={
+                "model": "hopexai",
+                "messages": [{"role": "user", "content": "Choose a suitable tool"}],
+                "tools": tools,
+            },
+        )
+        assert response.status_code == 200, response.text
+        upstream_call = [call for call in env["mock"].calls if call["method"] == "POST"][-1]
+        assert upstream_call["body"]["tools"] == tools
 
 
 @pytest.mark.asyncio
@@ -465,6 +498,8 @@ async def test_vercel_signed_keys_authenticate_across_function_instances(tmp_pat
         assert chained.status_code == 400
         assert chained.json()["error"]["code"] == "response_state_unavailable"
 
-        tampered_key = key[:-1] + ("A" if key[-1] != "A" else "B")
+        signature_start = key.rfind(".") + 1
+        changed = "A" if key[signature_start] != "A" else "B"
+        tampered_key = key[:signature_start] + changed + key[signature_start + 1:]
         rejected = await second["client"].get("/v1/models", headers={"Authorization": f"Bearer {tampered_key}"})
         assert rejected.status_code == 401

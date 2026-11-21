@@ -144,8 +144,23 @@ def _validate_messages(messages: Any, max_messages: int) -> list[dict[str, Any]]
 def _validate_tools(tools: Any, max_tools: int) -> list[dict[str, Any]] | None:
     if tools is None:
         return None
-    if not isinstance(tools, list) or len(tools) > max_tools:
-        raise PublicAPIError(400, "tools must be an array within the configured limit.", "invalid_request_error", "invalid_tools", "tools")
+    if not isinstance(tools, list):
+        raise PublicAPIError(
+            400,
+            "tools must be a JSON array of OpenAI-compatible function tool definitions.",
+            "invalid_request_error",
+            "invalid_tools",
+            "tools",
+        )
+    if len(tools) > max_tools:
+        raise PublicAPIError(
+            400,
+            f"This request has {len(tools)} tools, but the configured maximum is {max_tools}. "
+            "Reduce the tools array or raise HOPEXAI_MAX_TOOLS (maximum 1000).",
+            "invalid_request_error",
+            "too_many_tools",
+            "tools",
+        )
     result: list[dict[str, Any]] = []
     seen_names: set[str] = set()
     for tool in tools:
@@ -402,7 +417,13 @@ def parse_responses_tools(tools: Any, max_tools: int) -> list[dict[str, Any]] | 
     if tools is None:
         return None
     if not isinstance(tools, list):
-        raise PublicAPIError(400, "tools must be an array.", "invalid_request_error", "invalid_tools", "tools")
+        raise PublicAPIError(
+            400,
+            "tools must be a JSON array of Responses function tool definitions.",
+            "invalid_request_error",
+            "invalid_tools",
+            "tools",
+        )
     converted = []
     for tool in tools:
         if not isinstance(tool, dict) or tool.get("type") != "function":
