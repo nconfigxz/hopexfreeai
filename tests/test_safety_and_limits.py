@@ -10,11 +10,13 @@ from sqlalchemy import func, select
 from app.adapters import OpenAIChatAdapter, OpenAIResponsesAdapter
 from app.config import EndpointOverrides, GatewayConfig, GatewayDefaults
 from app.discovery import _pricing_status
+from app.errors import PublicAPIError
 from app.models import ConversationAffinity, ResponseState
 from app.requests import CanonicalRequest, parse_chat_request, parse_responses_request
 from app.router import GatewayRouter
 from app.types import Candidate, CanonicalDelta
 from app.security import URLGuard, UnsafeUpstreamURL
+from app.settings import Settings
 from tests.helpers import ProviderMock, config_data, make_env
 
 
@@ -78,6 +80,37 @@ async def test_default_output_tokens_and_configured_limit_are_enforced(tmp_path)
         assert responses_too_large.status_code == 400
         assert responses_too_large.json()["error"]["code"] == "max_output_tokens_exceeded"
         assert len([call for call in env["mock"].calls if call["method"] == "POST"]) == before
+
+
+def test_tool_validation_reports_shape_and_count_separately():
+    tool = {"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}
+    body = {
+        "model": "hopexai",
+        "messages": [{"role": "user", "content": "hello"}],
+        "tools": {"type": "function", "function": {"name": "lookup"}},
+    }
+    with pytest.raises(PublicAPIError) as invalid_shape:
+        parse_chat_request(body, 20, 10)
+    assert invalid_shape.value.code == "invalid_tools"
+    assert "JSON array" in invalid_shape.value.message
+
+    body["tools"] = [tool, {**tool, "function": {**tool["function"], "name": "search"}}]
+    with pytest.raises(PublicAPIError) as over_limit:
+        parse_chat_request(body, 20, 1)
+    assert over_limit.value.code == "too_many_tools"
+    assert "2 tools" in over_limit.value.message
+    assert "maximum is 1" in over_limit.value.message
+    assert "HOPEXAI_MAX_TOOLS" in over_limit.value.message
+
+
+def test_default_tool_limit_is_128_and_can_be_configured(monkeypatch, tmp_path):
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("HOPEXAI_MAX_TOOLS", raising=False)
+    monkeypatch.setenv("HOPEXAI_HOME", str(tmp_path))
+    assert Settings.from_env().max_tools == 128
+
+    monkeypatch.setenv("HOPEXAI_MAX_TOOLS", "256")
+    assert Settings.from_env().max_tools == 256
 
 
 def test_tool_choice_and_json_schema_cross_protocol_translation():

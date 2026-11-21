@@ -2,17 +2,207 @@
   const baseUrl = `${window.location.origin}/v1`;
   const baseNode = document.getElementById('base-url');
   const feedback = document.getElementById('feedback');
+  const announcement = document.getElementById('announcement');
   const generateButton = document.getElementById('generate-key');
   const result = document.getElementById('key-result');
   const keyNode = document.getElementById('api-key');
+  const keyNote = result.querySelector('.key-note');
   const copyBaseButton = document.getElementById('copy-base');
   const copyKeyButton = document.getElementById('copy-key');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  const keyAnnouncement = 'API key generated. Copy it now. This key will not be shown again. Generating another key will not revoke this one.';
+  const noticeVisibleMs = 6500;
+  const resultMotionMs = 520;
+  const noticeMotionMs = 420;
+  const motionEasing = 'cubic-bezier(.2,.75,.25,1)';
+  const activeMotions = new Map();
+  let noticeFadeTimer;
+  let announcementFrame = null;
+
+  function finishMotionsForReducedMotion(event) {
+    if (!event.matches) return;
+    for (const { animation } of activeMotions.values()) {
+      try {
+        animation.finish();
+      } catch (_) {
+        // A motion that has already been canceled needs no further work.
+      }
+    }
+  }
+  if (typeof reducedMotion.addEventListener === 'function') {
+    reducedMotion.addEventListener('change', finishMotionsForReducedMotion);
+  } else if (typeof reducedMotion.addListener === 'function') {
+    reducedMotion.addListener(finishMotionsForReducedMotion);
+  }
 
   baseNode.textContent = baseUrl;
+
+  function canAnimate(element) {
+    return !reducedMotion.matches && typeof element.animate === 'function';
+  }
+
+  function playMotion(element, keyframes, duration, onFinish) {
+    if (!canAnimate(element)) {
+      onFinish?.();
+      return Promise.resolve();
+    }
+
+    let animation;
+    try {
+      animation = element.animate(keyframes, {
+        duration,
+        easing: motionEasing,
+        fill: 'both',
+      });
+    } catch (_) {
+      onFinish?.();
+      return Promise.resolve();
+    }
+    const motion = { animation, promise: null };
+    activeMotions.set(element, motion);
+    motion.promise = animation.finished.then(() => {
+      if (activeMotions.get(element) !== motion) return;
+      activeMotions.delete(element);
+      try {
+        onFinish?.();
+      } finally {
+        animation.cancel();
+      }
+    }).catch(() => {
+      if (activeMotions.get(element) === motion) activeMotions.delete(element);
+    });
+    return motion.promise;
+  }
+
+  function marginTopOf(element) {
+    return Number.parseFloat(window.getComputedStyle(element).marginTop) || 0;
+  }
+
+  function expandFlowElement(element, duration, offset = 8) {
+    element.hidden = false;
+    if (!canAnimate(element) || window.getComputedStyle(element).display === 'none') {
+      return Promise.resolve();
+    }
+
+    const height = element.getBoundingClientRect().height;
+    if (height <= 0) return Promise.resolve();
+    const marginTop = marginTopOf(element);
+    element.style.overflow = 'hidden';
+
+    return playMotion(element, [
+      {
+        height: '0px',
+        marginTop: '0px',
+        opacity: 0,
+        transform: `translateY(${offset}px)`,
+      },
+      {
+        height: `${height}px`,
+        marginTop: `${marginTop}px`,
+        opacity: 1,
+        transform: 'translateY(0)',
+      },
+    ], duration, () => element.style.removeProperty('overflow'));
+  }
+
+  function collapseFlowElement(element, duration, onFinish, offset = -4) {
+    if (element.hidden) return Promise.resolve();
+    const style = window.getComputedStyle(element);
+    const height = element.getBoundingClientRect().height;
+    if (style.display === 'none' || height <= 0) {
+      onFinish?.();
+      return Promise.resolve();
+    }
+    if (!canAnimate(element)) {
+      onFinish?.();
+      return Promise.resolve();
+    }
+
+    const marginTop = marginTopOf(element);
+    element.style.overflow = 'hidden';
+    return playMotion(element, [
+      {
+        height: `${height}px`,
+        marginTop: `${marginTop}px`,
+        opacity: 1,
+        transform: 'translateY(0)',
+      },
+      {
+        height: '0px',
+        marginTop: '0px',
+        opacity: 0,
+        transform: `translateY(${offset}px)`,
+      },
+    ], duration, () => {
+      onFinish?.();
+      element.style.removeProperty('overflow');
+    });
+  }
 
   function setFeedback(message, error = false) {
     feedback.textContent = message;
     feedback.classList.toggle('error', error);
+    feedback.classList.remove('is-entering');
+    if (message) {
+      void feedback.offsetWidth;
+      feedback.classList.add('is-entering');
+    }
+  }
+
+  function announce(message) {
+    if (announcementFrame !== null) window.cancelAnimationFrame(announcementFrame);
+    announcement.textContent = '';
+    announcementFrame = window.requestAnimationFrame(() => {
+      announcement.textContent = message;
+      announcementFrame = null;
+    });
+  }
+
+  async function replaceKey(value) {
+    if (keyNode.textContent === value) return;
+    if (!canAnimate(keyNode)) {
+      keyNode.textContent = value;
+      return;
+    }
+
+    await playMotion(keyNode, [
+      { opacity: 1, transform: 'translateY(0)' },
+      { opacity: 0, transform: 'translateY(-3px)' },
+    ], 140, () => {
+      keyNode.textContent = value;
+    });
+    await playMotion(keyNode, [
+      { opacity: 0, transform: 'translateY(3px)' },
+      { opacity: 1, transform: 'translateY(0)' },
+    ], 190);
+  }
+
+  async function showKeyNote() {
+    const activeMotion = activeMotions.get(keyNote);
+    if (activeMotion) await activeMotion.promise;
+    if (!keyNote.hidden) return;
+    await expandFlowElement(keyNote, noticeMotionMs, 5);
+  }
+
+  function scheduleNoticeFade() {
+    window.clearTimeout(noticeFadeTimer);
+    noticeFadeTimer = window.setTimeout(() => {
+      noticeFadeTimer = null;
+      const activeMotion = activeMotions.get(keyNote);
+      if (activeMotion) {
+        void activeMotion.promise.then(() => collapseNotice());
+      } else {
+        void collapseNotice();
+      }
+    }, noticeVisibleMs);
+  }
+
+  function collapseNotice() {
+    if (keyNote.hidden) return Promise.resolve();
+    return collapseFlowElement(keyNote, noticeMotionMs, () => {
+      keyNote.hidden = true;
+    });
   }
 
   async function copyText(value, label) {
@@ -51,6 +241,10 @@
     });
   });
 
+  feedback.addEventListener('animationend', (event) => {
+    if (event.animationName === 'feedback-enter') feedback.classList.remove('is-entering');
+  });
+
   copyBaseButton.addEventListener('click', () => copyText(baseUrl, 'Base URL'));
   copyKeyButton.addEventListener('click', () => copyText(keyNode.textContent, 'API key'));
 
@@ -58,6 +252,7 @@
     generateButton.disabled = true;
     generateButton.textContent = 'Generating…';
     setFeedback('');
+    announce('Generating an API key.');
     try {
       const response = await fetch('/api/keys', {
         method: 'POST',
@@ -79,9 +274,16 @@
       if (typeof data.api_key !== 'string' || !data.api_key.startsWith('hx_')) {
         throw new Error('The server returned an invalid key response.');
       }
-      keyNode.textContent = data.api_key;
-      result.hidden = false;
-      setFeedback('API key generated. Copy it now; it will not be shown again.');
+
+      announce(keyAnnouncement);
+      if (result.hidden) {
+        keyNode.textContent = data.api_key;
+        await expandFlowElement(result, resultMotionMs);
+      } else {
+        await replaceKey(data.api_key);
+        await showKeyNote();
+      }
+      scheduleNoticeFade();
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'A key could not be generated.', true);
     } finally {
