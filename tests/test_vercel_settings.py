@@ -7,11 +7,21 @@ from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
-from app.config import ConfigManager
+from app.config import ConfigManager, ConfigurationError
 from app.main import create_app
 from app.secret_store import SecretStore, SecretStoreError
 from app.settings import Settings
+
+
+PROVIDER_ENV_VARS = {
+    "xkiro": "HOPEXAI_XKIRO_API_KEY",
+    "openrouter": "HOPEXAI_OPENROUTER_API_KEY",
+    "nvidia": "HOPEXAI_NVIDIA_API_KEY",
+    "tokenharbor": "HOPEXAI_TOKENHARBOR_API_KEY",
+    "google_gemini": "HOPEXAI_GOOGLE_GEMINI_API_KEY",
+}
 
 
 def test_vercel_copies_the_active_project_config_into_ephemeral_runtime(tmp_path, monkeypatch):
@@ -39,6 +49,8 @@ async def test_vercel_key_generation_works_with_project_config_and_stable_master
     monkeypatch.setenv("VERCEL", "1")
     monkeypatch.setenv("HOPEXAI_MASTER_KEY", base64.urlsafe_b64encode(b"v" * 32).decode("ascii").rstrip("="))
     monkeypatch.setenv("HOPEXAI_RUNTIME_DIR", str(tmp_path / "runtime"))
+    for variable in PROVIDER_ENV_VARS.values():
+        monkeypatch.setenv(variable, f"test-secret-for-{variable}")
     app = create_app(Settings.from_env())
 
     async with app.router.lifespan_context(app):
@@ -60,19 +72,62 @@ async def test_vercel_key_generation_works_with_project_config_and_stable_master
             assert models.status_code == 200, models.text
 
 
-def test_provider_keys_can_reference_server_environment_variables(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOPEXAI_PROVIDER_API_KEY", "sk-provider-secret-from-env")
+def test_active_provider_credentials_are_environment_references():
     active = Path(__file__).resolve().parents[1] / "config" / "hopexai.config.yaml"
-    raw = active.read_text("utf-8").replace("REPLACE_WITH_PROVIDER_API_KEY", "${HOPEXAI_PROVIDER_API_KEY}")
+    raw = yaml.safe_load(active.read_text("utf-8"))
+    configured = {
+        provider["name"]: provider["base_urls"][0]["api_keys"]
+        for provider in raw["providers"]
+    }
+
+    assert configured == {
+        provider: [f"${{{variable}}}"]
+        for provider, variable in PROVIDER_ENV_VARS.items()
+    }
+    chat_providers = {"xkiro", "openrouter", "nvidia", "tokenharbor"}
+    for provider in raw["providers"]:
+        if provider["name"] in chat_providers:
+            assert provider["base_urls"][0]["endpoint_overrides"]["chat_completions"] == "chat/completions"
+
+
+def test_provider_keys_resolve_from_server_environment_variables(tmp_path, monkeypatch):
+    for variable in PROVIDER_ENV_VARS.values():
+        monkeypatch.setenv(variable, f"test-secret-for-{variable}")
+    active = Path(__file__).resolve().parents[1] / "config" / "hopexai.config.yaml"
+    raw = active.read_bytes()
     settings = Settings(
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         config_path=tmp_path / "hopexai.config.yaml",
         state_dir=tmp_path / "state",
     )
-    config = ConfigManager(settings, SecretStore(settings.state_dir))._parse_and_validate(raw.encode("utf-8"))
+    config = ConfigManager(settings, SecretStore(settings.state_dir))._parse_and_validate(raw)
 
-    api_key = config.providers[0].base_urls[0].api_keys[0].get_secret_value()
-    assert api_key == "sk-provider-secret-from-env"
+    resolved = {
+        provider.name: provider.base_urls[0].api_keys[0].get_secret_value()
+        for provider in config.providers
+    }
+    assert resolved == {
+        provider: f"test-secret-for-{variable}"
+        for provider, variable in PROVIDER_ENV_VARS.items()
+    }
+
+
+def test_missing_provider_environment_variable_fails_without_exposing_a_secret(tmp_path, monkeypatch):
+    for variable in PROVIDER_ENV_VARS.values():
+        monkeypatch.setenv(variable, f"test-secret-for-{variable}")
+    monkeypatch.delenv(PROVIDER_ENV_VARS["xkiro"])
+    active = Path(__file__).resolve().parents[1] / "config" / "hopexai.config.yaml"
+    settings = Settings(
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
+        config_path=tmp_path / "hopexai.config.yaml",
+        state_dir=tmp_path / "state",
+    )
+
+    with pytest.raises(ConfigurationError) as raised:
+        ConfigManager(settings, SecretStore(settings.state_dir))._parse_and_validate(active.read_bytes())
+
+    assert PROVIDER_ENV_VARS["xkiro"] in raised.value.details[0]
+    assert "test-secret-for" not in str(raised.value.details)
 
 
 def test_config_folder_has_one_active_editable_config_not_example_files():

@@ -97,8 +97,9 @@ class GatewayRouter:
                     failed_providers, tried_keys, excluded_endpoints,
                 )
                 logger.warning(
-                    "upstream attempt failed request_id=%s provider=%s base=%s model=%s category=%s attempt=%d",
-                    request_id, candidate.provider_name, candidate.base_url, candidate.model_id, failure.error_code, attempt + 1,
+                    "upstream attempt failed request_id=%s provider=%s base=%s model=%s category=%s status=%s scope=%s attempt=%d",
+                    request_id, candidate.provider_name, candidate.base_url, candidate.model_id,
+                    failure.error_code, failure.status_code, failure.scope, attempt + 1,
                 )
                 if not failure.retry_safe:
                     break
@@ -194,8 +195,9 @@ class GatewayRouter:
                 if emitted:
                     await self._record_failure(candidate, failure, defaults)
                     logger.warning(
-                        "stream failed after output request_id=%s provider=%s base=%s model=%s category=%s",
-                        request_id, candidate.provider_name, candidate.base_url, candidate.model_id, failure.error_code,
+                        "stream failed after output request_id=%s provider=%s base=%s model=%s category=%s status=%s scope=%s",
+                        request_id, candidate.provider_name, candidate.base_url, candidate.model_id,
+                        failure.error_code, failure.status_code, failure.scope,
                     )
                     raise self._public_fallback_error(failure)
                 await self._record_failure(candidate, failure, defaults)
@@ -204,8 +206,9 @@ class GatewayRouter:
                     failed_providers, tried_keys, excluded_endpoints,
                 )
                 logger.warning(
-                    "stream setup failed request_id=%s provider=%s base=%s model=%s category=%s attempt=%d",
-                    request_id, candidate.provider_name, candidate.base_url, candidate.model_id, failure.error_code, attempt + 1,
+                    "stream setup failed request_id=%s provider=%s base=%s model=%s category=%s status=%s scope=%s attempt=%d",
+                    request_id, candidate.provider_name, candidate.base_url, candidate.model_id,
+                    failure.error_code, failure.status_code, failure.scope, attempt + 1,
                 )
                 if not failure.retry_safe:
                     break
