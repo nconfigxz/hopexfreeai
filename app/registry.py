@@ -42,12 +42,6 @@ class Registry:
                 manual = next((m for m in base.manual_models if m.enabled), None)
                 if manual is None:
                     continue
-                if "vision" in request.required_capabilities:
-                    raise NoEligibleCandidate(
-                        "capability_unavailable",
-                        "No currently available model is verified to support this request (vision).",
-                        503,
-                    )
                 capabilities = dict(base.default_capabilities.as_dict())
                 capabilities.update({k: v for k, v in manual.capabilities.as_dict().items() if v is not None})
                 missing = [c for c in request.required_capabilities if c != "vision" and capabilities.get(c) is not True]

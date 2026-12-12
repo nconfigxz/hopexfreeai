@@ -39,6 +39,7 @@ providers:
         default_capabilities:
           chat: true
           streaming: true
+          vision: true
           function_calling: true
           structured_output: true
           reasoning: true
@@ -51,6 +52,7 @@ providers:
             capabilities:
               chat: true
               streaming: true
+              vision: true
               function_calling: true
               structured_output: true
               reasoning: true

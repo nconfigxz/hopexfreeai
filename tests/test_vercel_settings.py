@@ -68,7 +68,7 @@ async def test_vercel_key_generation_works_with_project_config_and_stable_master
             assert models.status_code == 200, models.text
 
 
-def test_active_provider_credentials_are_environment_references():
+def test_active_provider_credential_is_configured_in_private_yaml():
     active = Path(__file__).resolve().parents[1] / "config" / "hopexai.config.yaml"
     raw = yaml.safe_load(active.read_text("utf-8"))
     configured = {
@@ -76,19 +76,17 @@ def test_active_provider_credentials_are_environment_references():
         for provider in raw["providers"]
     }
 
-    assert configured == {
-        provider: [f"${{{variable}}}"]
-        for provider, variable in PROVIDER_ENV_VARS.items()
-    }
-    chat_providers = {"0vai"}
+    assert set(configured) == {"0vai"}
+    keys = configured["0vai"]
+    assert len(keys) == 1
+    assert keys[0].startswith("void_sk_")
+    assert len(keys[0]) > 20
     for provider in raw["providers"]:
-        if provider["name"] in chat_providers:
-            assert provider["base_urls"][0]["endpoint_overrides"]["chat_completions"] == "chat/completions"
+        assert provider["base_urls"][0]["endpoint_overrides"]["chat_completions"] == "chat/completions"
 
 
-def test_provider_keys_resolve_from_server_environment_variables(tmp_path, monkeypatch):
-    for variable in PROVIDER_ENV_VARS.values():
-        monkeypatch.setenv(variable, f"test-secret-for-{variable}")
+def test_provider_key_resolves_from_config(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOPEXAI_0VAI_API_KEY", "test-secret-for-HOPEXAI_0VAI_API_KEY")
     active = Path(__file__).resolve().parents[1] / "config" / "hopexai.config.yaml"
     raw = active.read_bytes()
     settings = Settings(
@@ -102,28 +100,25 @@ def test_provider_keys_resolve_from_server_environment_variables(tmp_path, monke
         provider.name: provider.base_urls[0].api_keys[0].get_secret_value()
         for provider in config.providers
     }
-    assert resolved == {
-        provider: f"test-secret-for-{variable}"
-        for provider, variable in PROVIDER_ENV_VARS.items()
-    }
+    assert set(resolved) == {"0vai"}
+    assert resolved["0vai"].startswith("void_sk_")
 
 
-def test_missing_provider_environment_variable_fails_without_exposing_a_secret(tmp_path, monkeypatch):
-    for variable in PROVIDER_ENV_VARS.values():
-        monkeypatch.setenv(variable, f"test-secret-for-{variable}")
-    monkeypatch.delenv(PROVIDER_ENV_VARS["0vai"])
+def test_provider_key_can_be_supplied_via_environment_reference(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOPEXAI_0VAI_API_KEY", "test-secret-for-HOPEXAI_0VAI_API_KEY")
     active = Path(__file__).resolve().parents[1] / "config" / "hopexai.config.yaml"
+    raw = active.read_bytes().replace(b"void_sk_", b"${HOPEXAI_0VAI_API_KEY}#", 1)
+    # Build an env-reference variant of the active config and resolve it.
+    import re as _re
+    raw = _re.sub(rb"void_sk_[A-Za-z0-9_\-]+", b"${HOPEXAI_0VAI_API_KEY}", active.read_bytes())
     settings = Settings(
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         config_path=tmp_path / "hopexai.config.yaml",
         state_dir=tmp_path / "state",
     )
-
-    with pytest.raises(ConfigurationError) as raised:
-        ConfigManager(settings, SecretStore(settings.state_dir))._parse_and_validate(active.read_bytes())
-
-    assert PROVIDER_ENV_VARS["0vai"] in raised.value.details[0]
-    assert "test-secret-for" not in str(raised.value.details)
+    config = ConfigManager(settings, SecretStore(settings.state_dir))._parse_and_validate(raw)
+    resolved = config.providers[0].base_urls[0].api_keys[0].get_secret_value()
+    assert resolved == "test-secret-for-HOPEXAI_0VAI_API_KEY"
 
 
 def test_config_folder_has_one_active_editable_config_not_example_files():

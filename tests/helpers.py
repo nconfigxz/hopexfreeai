@@ -24,6 +24,7 @@ DEFAULT_MODELS = [
         "capabilities": {
             "chat": True,
             "streaming": True,
+            "vision": True,
             "function_calling": True,
             "structured_output": True,
             "reasoning": True,
@@ -46,7 +47,7 @@ def config_data(
     extra_defaults: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     caps = model_capabilities or {
-        "chat": True, "streaming": True,
+        "chat": True, "streaming": True, "vision": True,
         "function_calling": True, "structured_output": True,
         "reasoning": True, "reasoning_summary": True,
     }
