@@ -17,9 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import ConfigManager, ConfigurationError
 from .db import check_database, create_database, initialize_schema
-from .discovery import DiscoveryService
 from .errors import NoEligibleCandidate, PublicAPIError
-from .health import HealthService
 from .key_service import KeyService
 from .presentation import (
     assistant_history_message,
@@ -78,13 +76,11 @@ def create_app(
         headers={"User-Agent": "HopeXAI-Gateway/1.0"},
     )
     guard = URLGuard(resolver=url_resolver)
-    health = HealthService(sessions, secret_store)
     state = RuntimeState(sessions, secret_store, app_settings.response_state_max_bytes)
     key_service = KeyService(sessions, secret_store, app_settings)
-    discovery = DiscoveryService(sessions, client, guard, secret_store, test_transport=http_transport is not None)
-    registry = Registry(discovery, health)
+    registry = Registry()
     upstream = UpstreamClient(client, guard)
-    router = GatewayRouter(registry, upstream, health, state)
+    router = GatewayRouter(registry, upstream, state)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -115,8 +111,6 @@ def create_app(
     application.state.secret_store = secret_store
     application.state.config_manager = config_manager
     application.state.key_service = key_service
-    application.state.discovery = discovery
-    application.state.health = health
     application.state.runtime_state = state
     application.state.router = router
 
@@ -285,7 +279,7 @@ def create_app(
         elif canonical.max_output_tokens > config.defaults.max_output_tokens_limit:
             raise PublicAPIError(400, "Requested output exceeds HopeXAI's configured output-token safety limit.", "invalid_request_error", "max_output_tokens_exceeded", "max_tokens")
         request_id = request.state.request_id
-        affinity_key = state.affinity_digest(api_key.id, canonical.conversation_id)
+        affinity_key = None
         capabilities = sorted(canonical.required_capabilities)
         started = time.monotonic()
 
@@ -294,11 +288,7 @@ def create_app(
 
             async def on_candidate(candidate):
                 chosen["candidate"] = candidate
-                await state.save_affinity(
-                    affinity_key, api_key.id, candidate.provider_name, candidate.base_url, candidate.model_id,
-                    config.defaults.conversation_state_ttl_seconds,
-                )
-
+                
             async def generate():
                 streamed_error = False
                 stream_completed = False
@@ -335,10 +325,6 @@ def create_app(
 
         try:
             result = await router.complete(config, canonical, request_id, api_key.id, affinity_key)
-            await state.save_affinity(
-                affinity_key, api_key.id, result.candidate.provider_name, result.candidate.base_url, result.candidate.model_id,
-                config.defaults.conversation_state_ttl_seconds,
-            )
             body_out = chat_completion_body(result.response, request_id)
             await safe_log_request(
                 request_id=request_id,
@@ -395,7 +381,7 @@ def create_app(
         elif canonical.max_output_tokens > config.defaults.max_output_tokens_limit:
             raise PublicAPIError(400, "Requested output exceeds HopeXAI's configured output-token safety limit.", "invalid_request_error", "max_output_tokens_exceeded", "max_output_tokens")
         request_id = request.state.request_id
-        affinity_key = state.affinity_digest(api_key.id, canonical.conversation_id)
+        affinity_key = None
         capabilities = sorted(canonical.required_capabilities)
         started = time.monotonic()
 
@@ -404,11 +390,7 @@ def create_app(
 
             async def on_candidate(candidate):
                 chosen["candidate"] = candidate
-                await state.save_affinity(
-                    affinity_key, api_key.id, candidate.provider_name, candidate.base_url, candidate.model_id,
-                    config.defaults.conversation_state_ttl_seconds,
-                )
-
+                
             async def on_complete(canonical_response, response_payload):
                 candidate = chosen.get("candidate")
                 messages = canonical.messages + [assistant_history_message(canonical_response)]
@@ -462,10 +444,6 @@ def create_app(
 
         try:
             result = await router.complete(config, canonical, request_id, api_key.id, affinity_key)
-            await state.save_affinity(
-                affinity_key, api_key.id, result.candidate.provider_name, result.candidate.base_url, result.candidate.model_id,
-                config.defaults.conversation_state_ttl_seconds,
-            )
             conversation_messages = canonical.messages + [assistant_history_message(result.response)]
             stored = False
             if canonical.store:

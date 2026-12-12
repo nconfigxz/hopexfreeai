@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .errors import PublicAPIError
-from .models import APIKeyRecord, ConversationAffinity, KeyIssueThrottle, KeyIssuanceEvent, ResponseState, utcnow
+from .models import APIKeyRecord, KeyIssueThrottle, KeyIssuanceEvent, ResponseState, utcnow
 from .secret_store import SecretStore
 from .settings import Settings
 
@@ -235,7 +235,6 @@ class KeyService:
                 if record.revoked_at is None:
                     record.revoked_at = utcnow()
                 await session.execute(delete(ResponseState).where(ResponseState.api_key_id == key_id))
-                await session.execute(delete(ConversationAffinity).where(ConversationAffinity.api_key_id == key_id))
                 return True
 
     async def list_keys(self) -> list[APIKeyRecord]:

@@ -17,14 +17,13 @@ from app.settings import Settings
 
 DEFAULT_MODELS = [
     {
-        "id": "provider-internal-model",
+        "id": "void-v1-flash",
         "object": "model",
         "pricing": {"prompt": 0, "completion": 0},
-        "context_window": 8192,
+        "context_window": 262144,
         "capabilities": {
             "chat": True,
             "streaming": True,
-            "vision": True,
             "function_calling": True,
             "structured_output": True,
             "reasoning": True,
@@ -40,23 +39,27 @@ def config_data(
     free_only: bool = False,
     pricing: dict[str, Any] | None = None,
     model_capabilities: dict[str, Any] | None = None,
-    model_id: str = "provider-internal-model",
-    provider_name: str = "test-provider",
-    base_url: str = "https://provider.mock",
-    api_format: str = "auto",
+    model_id: str = "void-v1-flash",
+    provider_name: str = "0vai",
+    base_url: str = "https://provider.mock/v1",
+    api_format: str = "openai_chat",
     extra_defaults: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    caps = model_capabilities or {
+        "chat": True, "streaming": True,
+        "function_calling": True, "structured_output": True,
+        "reasoning": True, "reasoning_summary": True,
+    }
     model = {
         "id": model_id,
         "object": "model",
         "pricing": pricing or {"prompt": 0, "completion": 0},
-        "context_window": 8192,
-        "capabilities": model_capabilities or {
-            "chat": True, "streaming": True, "vision": True,
-            "function_calling": True, "structured_output": True,
-            "reasoning": True, "reasoning_summary": True,
-        },
+        "context_window": 262144,
+        "capabilities": caps,
     }
+    manual_pricing = "free"
+    if pricing and any(isinstance(v, (int, float)) and v != 0 for v in pricing.values()):
+        manual_pricing = "unknown"
     defaults = {"discovery_ttl_seconds": 300, "max_attempts": 5}
     if extra_defaults:
         defaults.update(extra_defaults)
@@ -68,15 +71,22 @@ def config_data(
             "enabled": True,
             "priority": 10,
             "selection_weight": 1,
-            "api_format": api_format,
+            "api_format": "openai_chat",
             "auth": {"mode": "bearer"},
             "reasoning": {"effort_parameter": "reasoning_effort", "summary_parameter": "include_reasoning"},
             "base_urls": [{
                 "url": base_url,
                 "enabled": True,
                 "api_keys": keys or ["good-upstream-key"],
-                "model_discovery": True,
-                "manual_models": [],
+                "model_discovery": False,
+                "endpoint_overrides": {"chat_completions": "chat/completions"},
+                "manual_models": [{
+                    "id": model_id,
+                    "enabled": True,
+                    "pricing": manual_pricing,
+                    "context_window": 262144,
+                    "capabilities": caps,
+                }],
             }],
         }],
         "_test_model": model,

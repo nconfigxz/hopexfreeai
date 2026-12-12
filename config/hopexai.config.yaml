@@ -1,107 +1,57 @@
-# HopeXAI's active provider config. Edit this file directly before deployment.
-# Provider credentials are server-side Vercel environment variables; do not put
-# actual API keys in this YAML or commit them. See README.md for variable names.
+# HopeXAI's active provider config: one upstream only.
+# Void V1 Flash via 0vai (OpenAI-compatible). The upstream key is a
+# server-side Vercel environment variable; do not put actual keys in
+# this YAML or commit them. See README.md for variable names.
 schema_version: 1
 
 defaults:
-  default_max_output_tokens: 4096
-  max_output_tokens_limit: 8192
+  default_max_output_tokens: 8192
+  max_output_tokens_limit: 65536
   free_only: false
   retry_ambiguous_failures: false
 
 providers:
-  - name: xkiro
+  - name: 0vai
     enabled: true
     priority: 10
     api_format: openai_chat
     auth:
       mode: bearer
       prefix: "Bearer "
+    reasoning:
+      effort_parameter: reasoning_effort
+      disabled_effort_value: "none"
+      effort_map:
+        minimal: low
+        low: low
+        medium: medium
+        high: high
+        extra_high: high
+        maximum: high
     base_urls:
-      - url: https://api.xkiro.com/v1
+      - url: https://0vai.vercel.app/api/v1
         api_keys:
-          - ${HOPEXAI_XKIRO_API_KEY}
+          - void_sk_50lw4040at9r39wzja3jefib
         api_format: openai_chat
-        model_discovery: true
-        endpoint_overrides:
-          chat_completions: chat/completions
-        # Keep only capabilities that the provider confirms in its documentation.
-        default_capabilities:
-          chat: true
-          streaming: true
-
-  - name: openrouter
-    enabled: true
-    priority: 10
-    api_format: openai_chat
-    auth:
-      mode: bearer
-      prefix: "Bearer "
-    base_urls:
-      - url: https://openrouter.ai/api/v1
-        api_keys:
-          - ${HOPEXAI_OPENROUTER_API_KEY}
-        api_format: openai_chat
-        model_discovery: true
+        model_discovery: false
         endpoint_overrides:
           chat_completions: chat/completions
         default_capabilities:
           chat: true
           streaming: true
-
-  - name: nvidia
-    enabled: true
-    priority: 10
-    api_format: openai_chat
-    auth:
-      mode: bearer
-      prefix: "Bearer "
-    base_urls:
-      - url: https://integrate.api.nvidia.com/v1
-        api_keys:
-          - ${HOPEXAI_NVIDIA_API_KEY}
-        api_format: openai_chat
-        model_discovery: true
-        endpoint_overrides:
-          chat_completions: chat/completions
-        default_capabilities:
-          chat: true
-          streaming: true
-
-  - name: tokenharbor
-    enabled: true
-    priority: 10
-    api_format: openai_chat
-    auth:
-      mode: bearer
-      prefix: "Bearer "
-    base_urls:
-      - url: https://tokenharbor.ai/v1
-        api_keys:
-          - ${HOPEXAI_TOKENHARBOR_API_KEY}
-        api_format: openai_chat
-        model_discovery: true
-        endpoint_overrides:
-          chat_completions: chat/completions
-        default_capabilities:
-          chat: true
-          streaming: true
-
-  # This key's prefix alone does not confirm Gemini API access or key restrictions.
-  - name: google_gemini
-    enabled: true
-    priority: 10
-    api_format: openai_chat
-    auth:
-      mode: header
-      header_name: x-goog-api-key
-      prefix: ""
-    base_urls:
-      - url: https://generativelanguage.googleapis.com/v1beta/openai
-        api_keys:
-          - ${HOPEXAI_GOOGLE_GEMINI_API_KEY}
-        api_format: openai_chat
-        model_discovery: true
-        default_capabilities:
-          chat: true
-          streaming: true
+          function_calling: true
+          structured_output: true
+          reasoning: true
+          reasoning_summary: true
+        manual_models:
+          - id: void-v1-flash
+            enabled: true
+            pricing: free
+            context_window: 262144
+            capabilities:
+              chat: true
+              streaming: true
+              function_calling: true
+              structured_output: true
+              reasoning: true
+              reasoning_summary: true

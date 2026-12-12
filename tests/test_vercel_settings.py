@@ -16,11 +16,7 @@ from app.settings import Settings
 
 
 PROVIDER_ENV_VARS = {
-    "xkiro": "HOPEXAI_XKIRO_API_KEY",
-    "openrouter": "HOPEXAI_OPENROUTER_API_KEY",
-    "nvidia": "HOPEXAI_NVIDIA_API_KEY",
-    "tokenharbor": "HOPEXAI_TOKENHARBOR_API_KEY",
-    "google_gemini": "HOPEXAI_GOOGLE_GEMINI_API_KEY",
+    "0vai": "HOPEXAI_0VAI_API_KEY",
 }
 
 
@@ -84,7 +80,7 @@ def test_active_provider_credentials_are_environment_references():
         provider: [f"${{{variable}}}"]
         for provider, variable in PROVIDER_ENV_VARS.items()
     }
-    chat_providers = {"xkiro", "openrouter", "nvidia", "tokenharbor"}
+    chat_providers = {"0vai"}
     for provider in raw["providers"]:
         if provider["name"] in chat_providers:
             assert provider["base_urls"][0]["endpoint_overrides"]["chat_completions"] == "chat/completions"
@@ -115,7 +111,7 @@ def test_provider_keys_resolve_from_server_environment_variables(tmp_path, monke
 def test_missing_provider_environment_variable_fails_without_exposing_a_secret(tmp_path, monkeypatch):
     for variable in PROVIDER_ENV_VARS.values():
         monkeypatch.setenv(variable, f"test-secret-for-{variable}")
-    monkeypatch.delenv(PROVIDER_ENV_VARS["xkiro"])
+    monkeypatch.delenv(PROVIDER_ENV_VARS["0vai"])
     active = Path(__file__).resolve().parents[1] / "config" / "hopexai.config.yaml"
     settings = Settings(
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
@@ -126,7 +122,7 @@ def test_missing_provider_environment_variable_fails_without_exposing_a_secret(t
     with pytest.raises(ConfigurationError) as raised:
         ConfigManager(settings, SecretStore(settings.state_dir))._parse_and_validate(active.read_bytes())
 
-    assert PROVIDER_ENV_VARS["xkiro"] in raised.value.details[0]
+    assert PROVIDER_ENV_VARS["0vai"] in raised.value.details[0]
     assert "test-secret-for" not in str(raised.value.details)
 
 

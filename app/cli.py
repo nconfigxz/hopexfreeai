@@ -20,10 +20,7 @@ from sqlalchemy import select
 
 from .config import ConfigManager, ConfigurationError
 from .db import check_database, create_database
-from .discovery import DiscoveryService
-from .health import HealthService, as_utc
 from .key_service import KeyService
-from .models import KeyHealth, ProviderHealth, ModelHealth
 from .runtime_state import RuntimeState
 from .secret_store import SecretStore
 from .security import PinnedAsyncHTTPTransport, URLGuard
@@ -158,92 +155,23 @@ async def _keys_revoke(settings: Settings, key_id: str) -> None:
         await engine.dispose()
 
 
-async def _diagnose(settings: Settings, force: bool) -> None:
+async def _diagnose(settings: Settings, force: bool = False) -> None:
     secret_store = SecretStore(settings.state_dir)
     secret_store.ensure()
     manager = ConfigManager(settings, secret_store)
     snapshot = await manager.load_initial()
-    engine, sessions = create_database(settings)
-    client_limits = httpx.Limits(max_connections=40, max_keepalive_connections=10)
-    client = httpx.AsyncClient(
-        transport=PinnedAsyncHTTPTransport(limits=client_limits, trust_env=False),
-        timeout=None,
-        limits=client_limits,
-        follow_redirects=False,
-        trust_env=False,
-        headers={"User-Agent": "HopeXAI-Gateway-Diagnostics/1.0"},
-    )
-    guard = URLGuard()
-    discovery = DiscoveryService(sessions, client, guard, secret_store)
-    health = HealthService(sessions, secret_store)
-    try:
-        await check_database(engine)
-        state = await health.snapshot()
-        if not snapshot.config.providers:
-            print("No upstream providers are configured.")
-        for provider in snapshot.config.providers:
-            for base in provider.base_urls:
-                if not provider.enabled or not base.enabled:
-                    print(f"{provider.name} {base.url}: disabled")
-                    continue
-                print(f"\n{provider.name}  {base.url}")
-                try:
-                    data = await discovery.get(provider, base, snapshot.config.defaults, force=force)
-                except Exception as exc:
-                    print(f"  discovery: failed ({type(exc).__name__})")
-                    continue
-                print(f"  API format: {data.api_format}")
-                provider_health = state.providers.get((provider.name, base.url))
-                if provider_health is None:
-                    print("  base health: no recorded failures")
-                else:
-                    until = as_utc(provider_health.cooldown_until)
-                    cooldown = f"; cooldown until {until.isoformat()}" if until and until > datetime_now() else ""
-                    print(f"  base health: failures={provider_health.consecutive_failures}{cooldown}")
-                for kind, paths in sorted(data.endpoints.items()):
-                    if paths:
-                        print(f"  {kind}: {', '.join(paths)}")
-                print(f"  models discovered: {len(data.models)}")
-                for model in data.models[:100]:
-                    caps = model.get("capabilities", {})
-                    enabled = ", ".join(key for key, value in caps.items() if value is True) or "none verified"
-                    model_health = state.models.get((provider.name, base.url, model.get("id", "")))
-                    health_label = "healthy/untried"
-                    if model_health is not None:
-                        until = as_utc(model_health.unavailable_until)
-                        health_label = f"failures={model_health.consecutive_failures}"
-                        if until and until > datetime_now():
-                            health_label += f"; unavailable until {until.isoformat()}"
-                    print(f"    - {model.get('id')} | pricing={model.get('pricing', 'unknown')} | context={model.get('context_window') or 'unknown'} | capabilities={enabled} | health={health_label}")
-                for item in base.api_keys:
-                    key = item.get_secret_value()
-                    fingerprint = health.key_fingerprint(key)
-                    status = state.keys.get((provider.name, base.url, fingerprint))
-                    if status and status.invalid_at:
-                        label = "invalid"
-                    elif status and as_utc(status.cooldown_until) and as_utc(status.cooldown_until) > datetime_now():
-                        label = "cooldown"
-                    else:
-                        label = "configured (secret hidden)"
-                    print(f"  upstream key: {label}")
-    finally:
-        await client.aclose()
-        await engine.dispose()
-
-
-def datetime_now():
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc)
-
-
-async def _reset_health(settings: Settings) -> None:
-    engine, sessions = create_database(settings)
-    try:
-        service = HealthService(sessions, SecretStore(settings.state_dir))
-        await service.reset()
-        print("Provider, model, and upstream-key health/cooldown state was reset.")
-    finally:
-        await engine.dispose()
+    if not snapshot.config.providers:
+        print("No upstream provider is configured.")
+        return
+    for provider in snapshot.config.providers:
+        for base in provider.base_urls:
+            print(f"{provider.name}  {base.url}")
+            print(f"  enabled: provider={provider.enabled} base={base.enabled}")
+            print(f"  configured upstream keys: {len(base.api_keys)}")
+            for model in base.manual_models:
+                caps = model.capabilities.as_dict()
+                enabled = ", ".join(key for key, value in caps.items() if value is True) or "none verified"
+                print(f"    - {model.id} | pricing={model.pricing or 'unknown'} | context={model.context_window or 'unknown'} | capabilities={enabled}")
 
 
 async def _cleanup(settings: Settings) -> None:
@@ -253,7 +181,7 @@ async def _cleanup(settings: Settings) -> None:
         keys = KeyService(sessions, SecretStore(settings.state_dir), settings)
         await state.cleanup()
         await keys.cleanup_old_issuance_events()
-        print("Expired response state, affinities, discovery cache/leases, stale health, request statistics, and key-issuance records were removed.")
+        print("Expired response state, request statistics, and key-issuance records were removed.")
     finally:
         await engine.dispose()
 
@@ -287,14 +215,6 @@ def build_parser() -> argparse.ArgumentParser:
     revoke = keys_sub.add_parser("revoke", help="revoke a HopeXAI key by its private CLI ID")
     revoke.add_argument("key_id")
 
-    providers = sub.add_parser("providers", help="private upstream diagnostics")
-    providers_sub = providers.add_subparsers(dest="providers_command", required=True)
-    diagnose = providers_sub.add_parser("diagnose", help="discover endpoints/models and report health")
-    diagnose.add_argument("--force", action="store_true", help="refresh even when a valid cache exists")
-
-    health = sub.add_parser("health", help="private health-state operations")
-    health_sub = health.add_subparsers(dest="health_command", required=True)
-    health_sub.add_parser("reset", help="clear provider, model, and key cooldown state")
     return parser
 
 
@@ -319,10 +239,6 @@ def main() -> None:
         asyncio.run(_keys_list(settings))
     elif args.command == "keys" and args.keys_command == "revoke":
         asyncio.run(_keys_revoke(settings, args.key_id))
-    elif args.command == "providers" and args.providers_command == "diagnose":
-        asyncio.run(_diagnose(settings, args.force))
-    elif args.command == "health" and args.health_command == "reset":
-        asyncio.run(_reset_health(settings))
     else:
         parser.error("unknown command")
 

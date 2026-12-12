@@ -41,6 +41,7 @@ class CanonicalRequest:
     conversation_id: str | None
     store: bool = False
     extra_params: dict[str, Any] | None = None
+    reasoning_budget: int | None = None
 
     def context_messages(self) -> list[dict[str, Any]]:
         return self.messages
@@ -53,7 +54,7 @@ class CanonicalRequest:
                 content = message.get("content")
                 if isinstance(content, str) and content.strip():
                     user_guidance.append(content.strip())
-            summary = message.get("reasoning_summary")
+            summary = message.get("reasoning_summary") or message.get("reasoning_content")
             if isinstance(summary, str) and summary.strip():
                 prior_summaries.append(summary.strip())
         prompt = IDENTITY_PROMPT
@@ -126,7 +127,7 @@ def _validate_messages(messages: Any, max_messages: int) -> list[dict[str, Any]]
                 if not isinstance(part, (dict, str)):
                     raise PublicAPIError(400, "Message content parts must be objects or strings.", "invalid_request_error", "invalid_message_content", "messages")
         normalized = {key: value for key, value in item.items() if key in {
-            "role", "content", "name", "tool_calls", "tool_call_id", "function_call", "reasoning_summary", "refusal"
+            "role", "content", "name", "tool_calls", "tool_call_id", "function_call", "reasoning_summary", "reasoning_content", "refusal"
         }}
         if "tool_calls" in normalized:
             if not isinstance(normalized["tool_calls"], list):
@@ -211,7 +212,7 @@ def _numeric(body: dict[str, Any], field: str, minimum: float, maximum: float) -
     return float(value)
 
 
-def _reasoning_values(body: dict[str, Any]) -> tuple[str | None, bool | None, bool, bool]:
+def _reasoning_values(body: dict[str, Any]) -> tuple[str | None, bool | None, bool, bool, int | None]:
     effort = body.get("reasoning_effort")
     reasoning = body.get("reasoning")
     if effort is None and isinstance(reasoning, dict):
@@ -234,9 +235,19 @@ def _reasoning_values(body: dict[str, Any]) -> tuple[str | None, bool | None, bo
     require = body.get("require_reasoning", False)
     if not isinstance(require, bool):
         raise PublicAPIError(400, "require_reasoning must be a boolean.", "invalid_request_error", "invalid_parameter", "require_reasoning")
-    if enabled is False and (effort is not None or include or require):
+    budget = body.get("reasoning_budget")
+    if budget is None and isinstance(reasoning, dict):
+        budget = reasoning.get("max_tokens")
+    if budget is not None:
+        if isinstance(budget, bool) or not isinstance(budget, int) or not 0 <= budget <= 32768:
+            raise PublicAPIError(400, "reasoning_budget must be an integer between 0 and 32768.", "invalid_request_error", "invalid_parameter", "reasoning_budget")
+        if budget == 0:
+            budget = None
+            if enabled is None:
+                enabled = False
+    if enabled is False and (effort is not None or include or require or budget is not None):
         raise PublicAPIError(400, "reasoning_enabled=false conflicts with requested reasoning effort or summaries.", "invalid_request_error", "invalid_reasoning_settings", "reasoning_enabled")
-    return effort, enabled, include, require
+    return effort, enabled, include, require, budget
 
 
 def _conversation_id(body: dict[str, Any], header_value: str | None) -> str | None:
@@ -298,7 +309,7 @@ def parse_chat_request(body: dict[str, Any], max_messages: int, max_tools: int |
     max_tokens = body.get("max_completion_tokens", body.get("max_tokens"))
     if max_tokens is not None and (isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1 or max_tokens > 1_000_000):
         raise PublicAPIError(400, "max_tokens must be a positive integer.", "invalid_request_error", "invalid_parameter", "max_tokens")
-    effort, reasoning_enabled, include, require = _reasoning_values(body)
+    effort, reasoning_enabled, include, require, reasoning_budget = _reasoning_values(body)
     top_p = _numeric(body, "top_p", 0.0, 1.0)
     temperature = _numeric(body, "temperature", 0.0, 2.0)
     if body.get("stop") is not None and not isinstance(body.get("stop"), (str, list)):
@@ -322,6 +333,7 @@ def parse_chat_request(body: dict[str, Any], max_messages: int, max_tools: int |
         reasoning_enabled=reasoning_enabled,
         include_reasoning=include,
         require_reasoning=require,
+        reasoning_budget=reasoning_budget,
         required_capabilities=required,
         conversation_id=_conversation_id(body, conversation_header),
         store=False,
@@ -461,7 +473,7 @@ def parse_responses_request(
     max_tokens = body.get("max_output_tokens", body.get("max_completion_tokens", body.get("max_tokens")))
     if max_tokens is not None and (isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1 or max_tokens > 1_000_000):
         raise PublicAPIError(400, "max_output_tokens must be a positive integer.", "invalid_request_error", "invalid_parameter", "max_output_tokens")
-    effort, reasoning_enabled, include, require = _reasoning_values(body)
+    effort, reasoning_enabled, include, require, reasoning_budget = _reasoning_values(body)
     response_format = body.get("response_format")
     text = body.get("text")
     if response_format is None and isinstance(text, dict) and isinstance(text.get("format"), dict):
@@ -493,6 +505,7 @@ def parse_responses_request(
         reasoning_enabled=reasoning_enabled,
         include_reasoning=include,
         require_reasoning=require,
+        reasoning_budget=reasoning_budget,
         required_capabilities=required,
         conversation_id=_conversation_id(body, conversation_header),
         store=store,

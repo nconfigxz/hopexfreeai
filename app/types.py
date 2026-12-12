@@ -39,6 +39,7 @@ class CanonicalResponse:
     content: str | None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     reasoning_summary: str | None = None
+    reasoning_content: str | None = None
     finish_reason: str = "stop"
     usage: dict[str, int] = field(default_factory=dict)
     refusal: str | None = None
@@ -49,10 +50,11 @@ class CanonicalDelta:
     content: str | None = None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     reasoning_summary: str | None = None
+    reasoning_content: str | None = None
     finish_reason: str | None = None
     usage: dict[str, int] = field(default_factory=dict)
     refusal: str | None = None
 
     @property
     def has_output(self) -> bool:
-        return bool(self.content or self.reasoning_summary or self.tool_calls or self.finish_reason or self.refusal)
+        return bool(self.content or self.reasoning_summary or self.reasoning_content or self.tool_calls or self.finish_reason or self.refusal)

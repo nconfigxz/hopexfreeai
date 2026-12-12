@@ -6,7 +6,6 @@ from typing import AsyncIterator
 
 from .config import GatewayConfig
 from .errors import NoEligibleCandidate, UpstreamFailure
-from .health import HealthService
 from .registry import Registry
 from .requests import CanonicalRequest
 from .runtime_state import RuntimeState
@@ -23,10 +22,9 @@ class CompletionResult:
 
 
 class GatewayRouter:
-    def __init__(self, registry: Registry, upstream: UpstreamClient, health: HealthService, state: RuntimeState):
+    def __init__(self, registry: Registry, upstream: UpstreamClient, state: RuntimeState):
         self.registry = registry
         self.upstream = upstream
-        self.health = health
         self.state = state
 
     async def _candidates_with_context_fallback(
@@ -63,7 +61,7 @@ class GatewayRouter:
         affinity_key: str | None,
     ) -> CompletionResult:
         candidates, request = await self._candidates_with_context_fallback(config, request)
-        affinity = await self.state.load_affinity(affinity_key)
+        affinity = None
         failed_models: set[tuple[str, str, str]] = set()
         failed_bases: set[tuple[str, str]] = set()
         failed_providers: set[str] = set()
@@ -87,11 +85,9 @@ class GatewayRouter:
                 break
             try:
                 response = await self.upstream.complete(candidate, request, request.kind, defaults, request_id)
-                await self.health.record_success(candidate.provider_name, candidate.base_url, candidate.model_id, candidate.api_key)
                 return CompletionResult(response, candidate)
             except UpstreamFailure as failure:
                 last_failure = failure
-                await self._record_failure(candidate, failure, defaults)
                 self._exclude_failure(
                     candidate, request, failure, failed_models, failed_bases,
                     failed_providers, tried_keys, excluded_endpoints,
@@ -120,7 +116,7 @@ class GatewayRouter:
         affinity_key: str | None,
     ) -> AsyncIterator[tuple[Candidate, CanonicalDelta]]:
         candidates, request = await self._candidates_with_context_fallback(config, request)
-        affinity = await self.state.load_affinity(affinity_key)
+        affinity = None
         failed_models: set[tuple[str, str, str]] = set()
         failed_bases: set[tuple[str, str]] = set()
         failed_providers: set[str] = set()
@@ -158,7 +154,6 @@ class GatewayRouter:
                         continue
                     if not emitted:
                         emitted = True
-                        await self.health.record_success(candidate.provider_name, candidate.base_url, candidate.model_id, candidate.api_key)
                     if delta.usage:
                         delta.usage = dict(pending_usage)
                         last_yielded_usage = dict(pending_usage)
@@ -169,7 +164,6 @@ class GatewayRouter:
                     # Preserve provider usage/termination metadata but do not
                     # send speculative role chunks before a stream has output.
                     emitted = True
-                    await self.health.record_success(candidate.provider_name, candidate.base_url, candidate.model_id, candidate.api_key)
                     yield candidate, CanonicalDelta(finish_reason="stop", usage=pending_usage)
                 elif not finished:
                     # A provider may close the SSE stream without an explicit
@@ -193,14 +187,12 @@ class GatewayRouter:
                 ):
                     failure.retry_safe = True
                 if emitted:
-                    await self._record_failure(candidate, failure, defaults)
                     logger.warning(
                         "stream failed after output request_id=%s provider=%s base=%s model=%s category=%s status=%s scope=%s",
                         request_id, candidate.provider_name, candidate.base_url, candidate.model_id,
                         failure.error_code, failure.status_code, failure.scope,
                     )
                     raise self._public_fallback_error(failure)
-                await self._record_failure(candidate, failure, defaults)
                 self._exclude_failure(
                     candidate, request, failure, failed_models, failed_bases,
                     failed_providers, tried_keys, excluded_endpoints,
@@ -221,22 +213,6 @@ class GatewayRouter:
             "upstream_unavailable",
             "No compatible HopeXAI upstream is currently available.",
             503,
-        )
-
-    async def _record_failure(self, candidate: Candidate, failure: UpstreamFailure, defaults) -> None:
-        if failure.scope == "endpoint":
-            return
-        await self.health.record_failure(
-            candidate.provider_name,
-            candidate.base_url,
-            candidate.model_id,
-            candidate.api_key,
-            failure,
-            provider_cooldown_seconds=defaults.provider_failure_cooldown_seconds,
-            model_cooldown_seconds=defaults.model_failure_cooldown_seconds,
-            key_cooldown_seconds=defaults.key_rate_limit_cooldown_seconds,
-            account_quota_cooldown_seconds=defaults.account_quota_cooldown_seconds,
-            invalid_key_cooldown_seconds=candidate.base.key_rotation.invalid_key_cooldown_seconds,
         )
 
     def _exclude_failure(

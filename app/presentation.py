@@ -40,6 +40,8 @@ def assistant_history_message(response: CanonicalResponse) -> dict[str, Any]:
         message["tool_calls"] = response.tool_calls
     if response.reasoning_summary:
         message["reasoning_summary"] = response.reasoning_summary
+    if response.reasoning_content:
+        message["reasoning_content"] = response.reasoning_content
     if response.refusal:
         message["refusal"] = response.refusal
     return message
@@ -51,6 +53,8 @@ def chat_completion_body(response: CanonicalResponse, request_id: str) -> dict[s
         message["tool_calls"] = response.tool_calls
     if response.reasoning_summary:
         message["reasoning_summary"] = response.reasoning_summary
+    if response.reasoning_content:
+        message["reasoning_content"] = response.reasoning_content
     if response.refusal:
         message["refusal"] = response.refusal
     body: dict[str, Any] = {
@@ -95,11 +99,12 @@ def responses_body(
             "name": function.get("name", ""),
             "arguments": function.get("arguments", "{}"),
         })
-    if response.reasoning_summary:
+    reasoning_text = response.reasoning_summary or response.reasoning_content
+    if reasoning_text:
         output.append({
             "id": "rs_" + secrets.token_urlsafe(10),
             "type": "reasoning",
-            "summary": [{"type": "summary_text", "text": response.reasoning_summary}],
+            "summary": [{"type": "summary_text", "text": reasoning_text}],
         })
     usage = _responses_usage(response.usage)
     body: dict[str, Any] = {
@@ -176,6 +181,8 @@ async def chat_stream_body(
                 public_delta["content"] = delta.content
             if delta.reasoning_summary is not None:
                 public_delta["reasoning_summary"] = delta.reasoning_summary
+            if delta.reasoning_content is not None:
+                public_delta["reasoning_content"] = delta.reasoning_content
             if delta.tool_calls:
                 public_delta["tool_calls"] = delta.tool_calls
             if delta.refusal:
@@ -291,8 +298,9 @@ async def responses_stream_body(
                     text_item["content"].append(content_part)
                     yield event("response.content_part.added", {"item_id": text_item_id, "output_index": text_output_index, "content_index": 0, "part": content_part})
                 yield event("response.output_text.delta", {"item_id": text_item_id, "output_index": text_output_index, "content_index": 0, "delta": delta.content})
-            if delta.reasoning_summary is not None:
-                reasoning_parts.append(delta.reasoning_summary)
+            reasoning_text = delta.reasoning_summary if delta.reasoning_summary is not None else delta.reasoning_content
+            if reasoning_text is not None:
+                reasoning_parts.append(reasoning_text)
                 if not reasoning_started:
                     reasoning_started = True
                     index = len(output)
@@ -301,7 +309,7 @@ async def responses_stream_body(
                     output.append(reasoning_item)
                     yield event("response.output_item.added", {"output_index": index, "item": reasoning_item})
                     yield event("response.reasoning_summary_part.added", {"item_id": reasoning_item["id"], "output_index": index, "summary_index": 0, "part": {"type": "summary_text", "text": ""}})
-                yield event("response.reasoning_summary_text.delta", {"output_index": reasoning_output_index, "summary_index": 0, "delta": delta.reasoning_summary})
+                yield event("response.reasoning_summary_text.delta", {"output_index": reasoning_output_index, "summary_index": 0, "delta": reasoning_text})
             for tool in delta.tool_calls:
                 index = int(tool.get("index", 0))
                 item = tool_items.get(index)
@@ -355,6 +363,7 @@ async def responses_stream_body(
                 "function": {"name": item.get("name", ""), "arguments": item.get("arguments", "{}")},
             } for item in tool_items.values()],
             reasoning_summary="".join(reasoning_parts) if reasoning_parts else None,
+            reasoning_content="".join(reasoning_parts) if reasoning_parts else None,
             finish_reason="length" if finish_reason == "length" else ("tool_calls" if tool_items else finish_reason),
             usage=usage,
         )

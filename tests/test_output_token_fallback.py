@@ -154,8 +154,7 @@ async def test_known_small_context_window_reduces_budget_instead_of_skipping_mod
         api_format="openai_chat",
         extra_defaults={"default_max_output_tokens": 4096},
     )
-    config["_test_model"]["context_window"] = 4096
-    provider.models = [config["_test_model"]]
+    config["providers"][0]["base_urls"][0]["manual_models"][0]["context_window"] = 4096
     async with make_env(tmp_path, provider, config) as env:
         issued = await env["client"].post("/api/keys", json={})
         response = await env["client"].post(

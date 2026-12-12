@@ -1,6 +1,6 @@
 # HopeXAI
 
-HopeXAI is a single-project OpenAI-compatible gateway. It exposes one public model name, **`hopexai`**, and routes compatible Chat Completions and Responses requests to the providers configured in the active YAML file.
+HopeXAI is a single-project OpenAI-compatible gateway. It exposes one public model name, **`hopexai`**, and routes compatible Chat Completions and Responses requests to **Void V1 Flash** served by 0vai, configured in the active YAML file.
 
 ## Deploy the whole project to GitHub and Vercel
 
@@ -10,18 +10,10 @@ One Vercel project serves the landing page and runs the FastAPI API. There is no
 
 1. Download the HopeXAI ZIP and extract it. Keep the project files together at the repository root; do not upload the ZIP as a single file.
 2. Open **`config/hopexai.config.yaml`** and verify each provider's base URL, API format, and endpoint match that provider's documentation. Keep provider secrets in Vercel environment variables; this active config already uses `${VARIABLE_NAME}` references. For `endpoint_overrides`, a path without a leading slash is relative to the base URL path; a leading slash starts at the origin root.
-3. The included defaults request **4,096 output tokens** and enforce a HopeXAI maximum of **8,192**. If an upstream rejects an output-token parameter or limit, HopeXAI can switch to a recognized alternative parameter or retry with progressively lower limits, up to ten bounded retries, but only for a definite pre-output validation rejection. Known smaller model context windows are handled before selection. Streaming retries happen before the first token is sent to the client; HopeXAI never restarts a stream after output has begun. An unrelated invalid request is not silently modified.
-4. For OpenAI Chat-compatible providers, use `api_format: openai_chat`. For OpenAI Responses-compatible providers, use `api_format: openai_responses`. For Anthropic Messages-compatible providers, use `api_format: anthropic` and the provider's documented auth settings (often `x-api-key`, not Bearer auth). Only mark capabilities as supported when the provider confirms them.
+3. The included defaults request **8,192 output tokens** and enforce a HopeXAI maximum of **65,536**. If an upstream rejects an output-token parameter or limit, HopeXAI can switch to a recognized alternative parameter or retry with progressively lower limits, up to ten bounded retries, but only for a definite pre-output validation rejection. Known smaller model context windows are handled before selection. Streaming retries happen before the first token is sent to the client; HopeXAI never restarts a stream after output has begun. An unrelated invalid request is not silently modified.
+4. The single configured provider uses `api_format: openai_chat` against 0vai's OpenAI-compatible endpoint. Void V1 Flash supports chat, streaming, function calling, structured output, and reasoning with a 262,144-token context window; vision is not advertised because the 0vai endpoint is used text-only.
 
-**Never put provider credentials in Git, YAML, client settings, or browser code.** The active config keeps the real secrets in Vercel environment variables. Add the variable(s) for each enabled provider:
-
-- `HOPEXAI_XKIRO_API_KEY`
-- `HOPEXAI_OPENROUTER_API_KEY`
-- `HOPEXAI_NVIDIA_API_KEY`
-- `HOPEXAI_TOKENHARBOR_API_KEY`
-- `HOPEXAI_GOOGLE_GEMINI_API_KEY`
-
-Each provider's `api_keys` entry references its corresponding `${VARIABLE_NAME}`. HopeXAI resolves those references server-side at startup. An enabled provider whose referenced variable is missing prevents the configuration from loading, so either set its secret or disable that provider in the YAML. The generated HopeXAI client key (`hx_v1...`) and `HOPEXAI_MASTER_KEY` do not replace upstream provider API keys.
+The upstream 0vai API key currently lives in `config/hopexai.config.yaml` in this **private** repository, so the deployment works without extra setup. To move it to a server environment variable instead, set `HOPEXAI_0VAI_API_KEY` in Vercel and change the provider's `api_keys` entry to `${HOPEXAI_0VAI_API_KEY}`; HopeXAI resolves references server-side at startup, and an enabled provider whose referenced variable is missing prevents the configuration from loading. Never put the key in client settings or browser code, and rotate it from the 0vai API keys page if this repository is ever shared. The generated HopeXAI client key (`hx_...`) and `HOPEXAI_MASTER_KEY` do not replace upstream provider API keys.
 
 ### 2. Push the extracted project to GitHub
 
@@ -51,7 +43,7 @@ In **Project → Settings → Environment Variables**, add this required variabl
 
   Paste the generated value into Vercel; do not put it in the provider YAML or browser code. Keep it unchanged across deployments. Changing it invalidates every HopeXAI API key already issued.
 
-Also add the provider variables listed in step 1 for every enabled provider. Set them for Production (and Preview too only if you test preview deployments), then redeploy so the function can use them.
+No provider environment variable is required while the key lives in the private config file. If you move it to `HOPEXAI_0VAI_API_KEY`, set it for Production (and Preview too only if you test preview deployments), then redeploy so the function can use it.
 
 Choose **Production** for the live deployment. Add variables for Preview only if you will test preview deployments, ideally with separate test credentials. After adding or changing an environment variable, redeploy: Vercel applies changed values to new deployments.
 
