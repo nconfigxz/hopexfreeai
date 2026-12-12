@@ -9,6 +9,8 @@
   const keyNote = result.querySelector('.key-note');
   const copyBaseButton = document.getElementById('copy-base');
   const copyKeyButton = document.getElementById('copy-key');
+  const copyModelButton = document.getElementById('copy-model');
+  const modelNode = document.getElementById('model-id');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const keyAnnouncement = 'API key generated. Copy it now. This key will not be shown again. Generating another key will not revoke this one.';
@@ -247,6 +249,7 @@
 
   copyBaseButton.addEventListener('click', () => copyText(baseUrl, 'Base URL'));
   copyKeyButton.addEventListener('click', () => copyText(keyNode.textContent, 'API key'));
+  copyModelButton.addEventListener('click', () => copyText(modelNode.textContent, 'Model ID'));
 
   generateButton.addEventListener('click', async () => {
     generateButton.disabled = true;

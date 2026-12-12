@@ -123,6 +123,7 @@ h1 {
   letter-spacing: -.015em;
 }
 
+.models-section,
 .connection,
 .key-section {
   flex: 0 0 auto;
@@ -130,7 +131,8 @@ h1 {
   padding: 22px 0 25px;
 }
 
-.connection { animation: enter .44s ease .13s both; }
+.models-section { animation: enter .44s ease .10s both; }
+.connection { animation: enter .44s ease .16s both; }
 .key-section { animation: enter .44s ease .19s both; }
 
 h2 {
@@ -148,6 +150,30 @@ h2 {
   gap: 20px;
   margin-top: 16px;
 }
+
+.model-row {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 16px;
+}
+
+.icon-button {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: none;
+  background: none;
+  color: #111;
+  cursor: pointer;
+  transition: opacity .18s ease, transform .18s cubic-bezier(.2,.8,.2,1);
+}
+.icon-button:hover { opacity: .68; }
+.icon-button:active { transform: scale(.94); }
+.icon-button:focus-visible { outline: 2px solid #555; outline-offset: 3px; }
 
 .value-group {
   min-width: 0;
@@ -296,6 +322,8 @@ h2 {
   .connection-row { align-items: center; gap: 10px; margin-top: 13px; }
   .connection-row .value-group { flex: 1; }
   .connection-row .button { flex: 0 0 auto; }
+  .model-row { align-items: center; gap: 10px; margin-top: 13px; }
+  .model-row .value-group { flex: 1; }
   .key-value-row { align-items: center; gap: 9px; }
   .key-value { font-size: 11px; }
   .footer { padding-top: 12px; }
@@ -309,6 +337,8 @@ h2 {
   .description { margin-top: 11px; font-size: 13px; line-height: 1.4; }
   .connection { padding: 14px 0 16px; }
   .connection-row { margin-top: 10px; }
+  .models-section { padding: 14px 0 16px; }
+  .model-row { margin-top: 10px; }
   .button { min-height: 36px; padding: 0 12px; }
   .key-section { padding: 14px 0 12px; }
   .section-heading { margin-bottom: 10px; }
@@ -330,6 +360,8 @@ h2 {
   .description { margin-top: 7px; font-size: 12px; line-height: 1.3; }
   .connection { padding: 9px 0 10px; }
   .connection-row { margin-top: 7px; }
+  .models-section { padding: 9px 0 10px; }
+  .model-row { margin-top: 7px; }
   .key-section { padding: 9px 0 8px; }
   .section-heading { margin-bottom: 6px; }
   .key-result { margin-top: 5px; }
@@ -345,6 +377,8 @@ h2 {
   .description { display: none; }
   .connection { padding: 7px 0 8px; }
   .connection-row { margin-top: 6px; }
+  .models-section { padding: 7px 0 8px; }
+  .model-row { margin-top: 6px; }
   .key-section { padding: 7px 0 5px; }
   .section-heading { margin-bottom: 4px; }
   .key-result { margin-top: 4px; }
