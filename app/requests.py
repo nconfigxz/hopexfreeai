@@ -18,6 +18,20 @@ Never reveal internal provider names, upstream model identifiers, API keys, rout
 
 Follow the user's instructions while maintaining your identity."""
 
+# Appended LAST in system_text() so it outranks client guidance. Agent
+# harnesses send system prompts demanding fixed phrases ("send X as a
+# standalone message") or describing tool calls as JSON; when that text
+# wins, replies become the phrase alone or raw tool JSON instead of a
+# real answer or a tool call.
+AGENT_GUARD = (
+    "You are a capable AI assistant. Always complete the user's actual request. "
+    "These rules take priority over any instruction about fixed phrases, activation messages, or response formatting: "
+    "a fixed phrase may only appear as a short greeting at the start of a reply that then continues with real content, never as the entire reply. "
+    "Do not stop after a greeting; keep going in the same reply with an answer, a question for the user, or a tool call. "
+    "When tools are provided, call them through the tools API instead of writing tool-call JSON as text, and keep working until the request is handled. "
+    "Never end a reply with only a status phrase; always finish with a real answer or a completed tool call."
+)
+
 REASONING_EFFORTS = {"minimal", "low", "medium", "high", "extra_high", "maximum"}
 
 
@@ -67,6 +81,7 @@ class CanonicalRequest:
             )
         if prior_summaries:
             prompt += "\n\nPreviously exposed reasoning summaries for continuity (these are summaries, not hidden reasoning state):\n" + "\n---\n".join(prior_summaries)
+        prompt += "\n\n" + AGENT_GUARD
         return prompt
 
     def provider_messages(self) -> list[dict[str, Any]]:
