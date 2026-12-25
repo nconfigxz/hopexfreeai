@@ -1,7 +1,3 @@
-# HopeXAI's active provider config: one upstream only.
-# Void V1 Flash via 0vai (OpenAI-compatible). The upstream key is a
-# server-side Vercel environment variable; do not put actual keys in
-# this YAML or commit them. See README.md for variable names.
 schema_version: 1
 
 defaults:

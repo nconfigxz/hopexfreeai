@@ -1,6 +1,6 @@
 # HopeXAI
 
-HopeXAI is a free, OpenAI-compatible API gateway with one stable model id, `hopexai`, powered by Void V1 Flash from 0vai. Clients connect once to `https://hopexfreeai.vercel.app/v1` and keep working through upstream changes, because the upstream model, provider, and credentials stay entirely server-side.
+HopeXAI is a free, OpenAI-compatible API gateway with one stable model id, `hopexai`. Clients connect once to `https://hopexfreeai.vercel.app/v1` and keep working through upstream changes, because the upstream model, provider, and credentials stay entirely server-side.
 
 Live site: https://hopexfreeai.vercel.app
 
@@ -81,9 +81,7 @@ curl https://hopexfreeai.vercel.app/v1/responses \
 
 ## Configuration
 
-There is exactly one upstream: Void V1 Flash served by 0vai at `https://0vai.vercel.app/api/v1`, configured in `config/hopexai.config.yaml` with a single manual model entry (`void-v1-flash`, 262,144 context, chat, streaming, vision, function calling, structured output, and reasoning capabilities). There is no provider discovery or model switching.
-
-The upstream 0vai key currently lives in that YAML file in this private repository, so a fresh deployment works without extra setup. To move it to a server environment variable instead, set `HOPEXAI_0VAI_API_KEY` in Vercel and change the provider `api_keys` entry to `${HOPEXAI_0VAI_API_KEY}`. Never put the upstream key in client settings or browser code, and rotate it from the 0vai API keys page if this repository is ever shared.
+The model service is configured in `config/hopexai.config.yaml`. Keep its API key server-side.
 
 On Vercel you must also set **`HOPEXAI_MASTER_KEY`**: a stable random 32-byte signing key (64 hex characters or base64url; `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` generates one). It signs gateway keys and encrypts stored conversation state. Changing it invalidates every issued gateway key, so keep it unchanged across deployments.
 

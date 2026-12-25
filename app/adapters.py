@@ -305,7 +305,7 @@ def _normalize_finish(value: Any) -> str:
 
 
 def _extract_reasoning_summary(message: dict[str, Any], data: dict[str, Any]) -> str | None:
-    # Surface explicitly labeled reasoning text. 0vai emits thinking as
+    # Surface explicitly labeled reasoning text. The upstream emits thinking as
     # reasoning_content (duplicated as reasoning); accept summary fields
     # first, then the plain string fields. reasoning_details stays hidden.
     value = message.get("reasoning_summary")

@@ -22,8 +22,8 @@ def _key_fingerprint(key: str | None) -> str:
 class Registry:
     """Single fixed upstream.
 
-    There is exactly one provider (0vai), one base URL, and one manual
-    model (void-v1-flash) in the active configuration. No discovery, no
+    There is exactly one provider, one base URL, and one manual
+    model in the active configuration. No discovery, no
     weighted selection, no affinity: every request goes to that model
     with the first configured key that has not already failed during
     this request.
