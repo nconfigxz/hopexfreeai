@@ -440,3 +440,7 @@ h2 {
     transition-delay: 0ms !important;
   }
 }
+
+/* Center "More Info" between the key button and the footer line. */
+#home-view .key-section { padding-bottom: 0; }
+#home-view .more-info { padding: 2px 0 22px; }
