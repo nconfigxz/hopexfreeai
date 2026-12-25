@@ -40,6 +40,20 @@
 
   baseNode.textContent = baseUrl;
 
+  const homeView = document.getElementById('home-view');
+  const infoView = document.getElementById('info-view');
+
+  function showView(moveFocus) {
+    const info = window.location.hash === '#info';
+    homeView.hidden = info;
+    infoView.hidden = !info;
+    document.title = info ? 'HopeXAI — Model details' : 'HopeXAI — One API. Hope.';
+    if (info) infoView.scrollTop = 0;
+    if (moveFocus && info) document.getElementById('info-title').focus({ preventScroll: true });
+  }
+  window.addEventListener('hashchange', () => showView(true));
+  showView(false);
+
   function canAnimate(element) {
     return !reducedMotion.matches && typeof element.animate === 'function';
   }

@@ -10,7 +10,7 @@
   <script src="/static/site.js" defer></script>
 </head>
 <body>
-  <main class="page">
+  <main class="page" id="home-view">
     <header class="topbar" aria-label="HopeXAI">
       <a class="brand" href="/" aria-label="HopeXAI home">Hope<span>X</span>AI</a>
       <span class="availability">AI API</span>
@@ -64,6 +64,79 @@
       <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
       <p id="announcement" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>
     </section>
+
+    <a class="more-info" href="#info">More Info</a>
+
+    <footer class="footer"><span>HopeXAI</span><span>Private by design.</span></footer>
+  </main>
+
+  <main class="page" id="info-view" hidden>
+    <header class="topbar" aria-label="HopeXAI">
+      <a class="brand" href="#" aria-label="HopeXAI home">Hope<span>X</span>AI</a>
+      <a class="back-link" href="#">Back</a>
+    </header>
+
+    <section class="info-intro" aria-labelledby="info-title">
+      <p class="eyebrow">Model details</p>
+      <h1 id="info-title" tabindex="-1">hopexai</h1>
+      <p class="description">Specifications and benchmarks.</p>
+    </section>
+
+    <section class="info-section" aria-labelledby="spec-title">
+      <h2 id="spec-title">Specifications</h2>
+      <dl class="spec-list">
+        <div class="spec-row"><dt>Model ID</dt><dd>hopexai</dd></div>
+        <div class="spec-row"><dt>Parameters</dt><dd>30B total, 3B active</dd></div>
+        <div class="spec-row"><dt>Architecture</dt><dd>Hybrid state-space and attention, mixture of experts</dd></div>
+        <div class="spec-row"><dt>Input</dt><dd>Text, images</dd></div>
+        <div class="spec-row"><dt>Output</dt><dd>Text</dd></div>
+        <div class="spec-row"><dt>Context window</dt><dd>262,144 tokens</dd></div>
+        <div class="spec-row"><dt>Default output</dt><dd>8,192 tokens</dd></div>
+        <div class="spec-row"><dt>Maximum output</dt><dd>65,536 tokens</dd></div>
+      </dl>
+    </section>
+
+    <section class="info-section" aria-labelledby="feature-title">
+      <h2 id="feature-title">Capabilities</h2>
+      <dl class="spec-list">
+        <div class="spec-row"><dt>Reasoning</dt><dd>Adjustable effort</dd></div>
+        <div class="spec-row"><dt>Tool calling</dt><dd>Function tools</dd></div>
+        <div class="spec-row"><dt>Structured output</dt><dd>JSON schema</dd></div>
+        <div class="spec-row"><dt>Streaming</dt><dd>Supported</dd></div>
+        <div class="spec-row"><dt>APIs</dt><dd>Chat Completions, Responses</dd></div>
+      </dl>
+    </section>
+
+    <section class="info-section" aria-labelledby="doc-title">
+      <h2 id="doc-title">Documents and interfaces</h2>
+      <p class="supporting">Higher is better.</p>
+      <dl class="spec-list">
+        <div class="spec-row"><dt>OCRBench v2 (English)</dt><dd>65.8</dd></div>
+        <div class="spec-row"><dt>MMLongBench-Doc</dt><dd>57.5</dd></div>
+        <div class="spec-row"><dt>CharXiv Reasoning</dt><dd>63.6</dd></div>
+        <div class="spec-row"><dt>ScreenSpot-Pro</dt><dd>57.8</dd></div>
+        <div class="spec-row"><dt>OSWorld</dt><dd>47.4</dd></div>
+      </dl>
+    </section>
+
+    <section class="info-section" aria-labelledby="reason-title">
+      <h2 id="reason-title">Reasoning and agents</h2>
+      <p class="supporting">Higher is better.</p>
+      <dl class="spec-list">
+        <div class="spec-row"><dt>GPQA Diamond</dt><dd>46.9%</dd></div>
+        <div class="spec-row"><dt>Humanity’s Last Exam</dt><dd>4.8%</dd></div>
+        <div class="spec-row"><dt>IFBench</dt><dd>63.2%</dd></div>
+        <div class="spec-row"><dt>τ²-Bench Telecom</dt><dd>45.3%</dd></div>
+        <div class="spec-row"><dt>AA-LCR</dt><dd>39.7%</dd></div>
+        <div class="spec-row"><dt>MMMU-Pro</dt><dd>53.0%</dd></div>
+        <div class="spec-row"><dt>Terminal-Bench Hard</dt><dd>8.3%</dd></div>
+        <div class="spec-row"><dt>Terminal-Bench 2.1</dt><dd>6.7%</dd></div>
+        <div class="spec-row"><dt>GDPval-AA</dt><dd>0.0%</dd></div>
+        <div class="spec-row"><dt>CritPt</dt><dd>0.0%</dd></div>
+      </dl>
+    </section>
+
+    <p class="info-note">Benchmarks are published results for the underlying model at its release settings. Results through this API may differ.</p>
 
     <footer class="footer"><span>HopeXAI</span><span>Private by design.</span></footer>
   </main>
