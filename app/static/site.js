@@ -44,14 +44,22 @@
   const infoView = document.getElementById('info-view');
 
   function showView(moveFocus) {
-    const info = window.location.hash === '#info';
+    const info = window.location.pathname === '/info';
     homeView.hidden = info;
     infoView.hidden = !info;
     document.title = info ? 'HopeXAI — Model details' : 'HopeXAI — One API. Hope.';
     if (info) infoView.scrollTop = 0;
     if (moveFocus && info) document.getElementById('info-title').focus({ preventScroll: true });
   }
-  window.addEventListener('hashchange', () => showView(true));
+  window.addEventListener('popstate', () => showView(true));
+  document.querySelectorAll('a[href="/info"], a[href="/"]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      window.history.pushState(null, '', link.getAttribute('href'));
+      showView(true);
+    });
+  });
   showView(false);
 
   function canAnimate(element) {

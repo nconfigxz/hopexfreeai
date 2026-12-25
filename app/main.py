@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import ConfigManager, ConfigurationError
@@ -200,6 +200,14 @@ def create_app(
     @application.get("/", include_in_schema=False)
     async def home():
         return FileResponse(Path(__file__).parent / "static" / "index.html")
+
+    @application.get("/info", include_in_schema=False)
+    async def info():
+        # Same page with the details view already visible, so it can be read without JavaScript.
+        page = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        page = page.replace('id="home-view">', 'id="home-view" hidden>', 1)
+        page = page.replace('id="info-view" hidden>', 'id="info-view">', 1)
+        return HTMLResponse(page)
 
     @application.get("/healthz", include_in_schema=False)
     async def healthz():
