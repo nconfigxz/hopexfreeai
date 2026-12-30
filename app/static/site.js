@@ -378,8 +378,8 @@
     return total;
   }
 
-  function updateContext() {
-    const percent = Math.min(100, Math.ceil((estimate(history) / contextLimit) * 100));
+  function updateContext(messages = history) {
+    const percent = Math.min(100, Math.ceil((estimate(messages) / contextLimit) * 100));
     contextBar.value = percent;
     contextLabel.textContent = `${percent}%`;
   }
@@ -531,6 +531,7 @@
     const messages = [...history, { role: 'user', content }];
 
     const replyNode = addNode('chat-reply is-waiting', '');
+    updateContext(messages);
     let answer = '';
     let queue = [];
     let typing = null;
@@ -539,6 +540,7 @@
       const piece = document.createElement('span');
       piece.textContent = queue.splice(0, Math.max(1, Math.ceil(queue.length / 150))).join('');
       replyNode.appendChild(piece);
+      updateContext([...messages, { role: 'assistant', content: replyNode.textContent }]);
       if (stick) scrollDown();
       typing = queue.length ? window.setTimeout(type, 22) : null;
     };
@@ -566,6 +568,7 @@
     } catch (error) {
       window.clearTimeout(typing);
       if (current !== session) return;
+      updateContext();
       if (signal.aborted) {
         const shown = replyNode.textContent;
         if (shown) history = [...messages, { role: 'assistant', content: shown }];
