@@ -528,6 +528,12 @@
   });
 
   const toolTitles = {
+    deep_search: { running: 'Researching', done: 'Researched in depth' },
+    browser_open: { running: 'Opening page', done: 'Opened page' },
+    browser_screenshot: { running: 'Reading a shot', done: 'Read a shot' },
+    browser_click: { running: 'Clicking element', done: 'Clicked element' },
+    browser_press: { running: 'Pressing keys', done: 'Pressed keys' },
+    browser_type: { running: 'Typing', done: 'Typed text' },
     reading: { running: 'Reading results', done: 'Read results' },
     writing: { running: 'Writing answer', done: 'Wrote answer' },
     web_search: { running: 'Searching the web', done: 'Searched the web' },
@@ -726,11 +732,11 @@
     let shown = '';
     const type = () => {
       const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
-      shown += queue.splice(0, Math.max(1, Math.ceil(queue.length / 30))).join('');
+      shown += queue.splice(0, Math.max(1, Math.ceil(queue.length / 6))).join('');
       render(replyNode, shown);
       updateContext([...messages, { role: 'assistant', content: shown }]);
       if (stick) scrollDown();
-      typing = queue.length ? window.setTimeout(type, 40) : null;
+      typing = queue.length ? window.setTimeout(type, 30) : null;
     };
     // Stop keeps what has been shown so far.
     signal.addEventListener('abort', () => {

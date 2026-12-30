@@ -21,6 +21,12 @@ def _tool(name: str, description: str, **properties: str) -> dict:
 
 TOOLS = [
     _tool("web_search", "Find relevant web pages.", query="Search query"),
+    _tool("deep_search", "Research a topic in depth: searches and returns the text of several pages at once.", query="Research question"),
+    _tool("browser_open", "Open a page in real Chromium. The page stays open for the other browser tools.", url="Page URL"),
+    _tool("browser_screenshot", "See the open page as an image."),
+    _tool("browser_click", "Click in the open page.", target="Visible text, or x,y pixel coordinates from a screenshot"),
+    _tool("browser_press", "Press keyboard keys, for games and forms.", keys="Space separated, e.g. ArrowUp ArrowUp Enter"),
+    _tool("browser_type", "Type text into the focused field.", text="Text to type"),
     _tool("web_fetch", "Read a page from a known URL.", url="Page URL"),
     _tool("web_extract", "Get specific fields, such as prices or dates, from a page.", url="Page URL", fields="Fields wanted"),
     _tool("web_map", "List a site's URLs without reading every page.", url="Site URL"),
@@ -37,6 +43,8 @@ def top_url(result: str) -> str:
 async def run_tool(name: str, args: dict) -> tuple[bool, str]:
     url = str(args.get("url", ""))[:2000]
     calls = {
+        "deep_search": ("search", {"query": str(args.get("query", ""))[:400], "max_results": 5,
+                                   "search_depth": "advanced", "include_raw_content": True}),
         "web_search": ("search", {"query": str(args.get("query", ""))[:400], "max_results": 5}),
         "web_fetch": ("extract", {"urls": [url]}),
         "web_extract": ("extract", {"urls": [url], "query": str(args.get("fields", ""))[:400]}),
@@ -50,6 +58,11 @@ async def run_tool(name: str, args: dict) -> tuple[bool, str]:
         async with httpx.AsyncClient(timeout=30) as client:
             response = await client.post(f"https://api.tavily.com/{path}", json=body, headers={"Authorization": f"Bearer {API_KEY}"})
         response.raise_for_status()
-        return True, json.dumps(response.json(), ensure_ascii=False)[:MAX_RESULT_CHARS]
+        data = response.json()
+        if name == "deep_search":
+            # Trim each page so that every source fits in the result.
+            data = [{"url": r.get("url"), "title": r.get("title"),
+                     "text": (r.get("raw_content") or r.get("content") or "")[:1400]} for r in data.get("results", [])]
+        return True, json.dumps(data, ensure_ascii=False)[:MAX_RESULT_CHARS]
     except (httpx.HTTPError, ValueError) as exc:
         return False, f"Tool failed: {type(exc).__name__}."

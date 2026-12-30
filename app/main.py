@@ -34,6 +34,7 @@ from .runtime_state import RuntimeState
 from .secret_store import SecretStore
 from .security import PinnedAsyncHTTPTransport, URLGuard, get_client_ip
 from .settings import Settings
+from . import browser
 from .tools import TOOLS, run_tool, top_url
 from .upstream import UpstreamClient
 
@@ -215,8 +216,13 @@ def create_app(
         page = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
         page = page.replace('id="home-view">', 'id="home-view" hidden>', 1)
         page = page.replace('id="test-view" hidden>', 'id="test-view">', 1)
+        # Get Chromium ready while the person is still typing.
+        task = asyncio.create_task(browser.warm())
+        warming.add(task)
+        task.add_done_callback(warming.discard)
         return HTMLResponse(page)
 
+    warming: set = set()
     test_hits: dict[str, list[float]] = {}
 
     @application.post("/api/test", include_in_schema=False)
@@ -268,6 +274,11 @@ def create_app(
             "Format replies in Markdown when it helps: ## headings for long answers, **bold** key points, *italic* for nuance, "
             "`inline code`, fenced ``` blocks with a language for code, bullet lists for sets, numbered lists for steps and rankings "
             "(best first), and tables for side-by-side comparisons. Short chat replies stay plain. "
+            "For deep search or research requests use deep_search, several times with different angles. "
+            "Use browser_open for JavaScript pages or when web_fetch fails. To use or play a page, take browser_screenshot, "
+            "then browser_click, browser_press or browser_type, and screenshot again to check. "
+            "Prefer official sites; state a price or limit only if a page you read says it, and link that page. "
+            "Do not add a list of tools used. "
             "Use every web tool the task needs, not only search: web_fetch to read a page, web_extract for specific facts like prices or dates, "
             "web_map to list a site's pages, web_crawl to read several pages of a site. "
             f"Today is {time.strftime('%Y-%m-%d', time.gmtime())}. "
@@ -282,7 +293,7 @@ def create_app(
             return parse_chat_request(
                 {
                     "model": PUBLIC_MODEL, "messages": conversation, "stream": True, "max_tokens": 8192,
-                    "tools": TOOLS, "tool_choice": "auto" if turn < 5 else "none",
+                    "tools": TOOLS, "tool_choice": "auto" if turn < 20 else "none",
                     **({"reasoning_enabled": False} if effort == "off" else {"reasoning_effort": effort}),
                 },
                 app_settings.max_messages,
@@ -296,8 +307,11 @@ def create_app(
             # The model picks each tool; only answer text and step status leave the server.
             thinking_id = None
             thinking_count = 0
+            session = browser.Session()
+            SHOT = "Current screenshot of the open page:"
+            pages = {}  # url -> text already read
             try:
-                for turn in range(6):
+                for turn in range(21):
                     text, calls = "", {}
                     # Show a step at once so a slow model never looks frozen.
                     phase = {"id": f"thinking_{thinking_count}", "name": "thinking" if turn == 0 else "reading"}
@@ -329,7 +343,7 @@ def create_app(
                     if writing is not None:
                         yield event({"step": {**writing, "status": "done"}})
                     calls = [call for call in calls.values() if call["name"]][:4]
-                    if not calls or turn == 5:
+                    if not calls or turn == 20 or (turn >= 5 and session.page is None):
                         break
                     for number, call in enumerate(calls):
                         call["id"] = call["id"] or f"call_{turn}_{number}"
@@ -337,6 +351,7 @@ def create_app(
                         {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
                         for c in calls
                     ]})
+                    shot = None
                     for call in calls:
                         try:
                             args = json.loads(call["arguments"] or "{}")
@@ -344,25 +359,44 @@ def create_app(
                             args = {}
                         if not isinstance(args, dict):
                             args = {}
-                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or "")[:200]}
+                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("text") or "")[:200]}
+                        seen = str(args.get("url", "")) if call["name"] == "web_fetch" else ""
+                        if seen in pages:
+                            conversation.append({"role": "tool", "tool_call_id": call["id"], "content": pages[seen]})
+                            continue
                         yield event({"step": {**step, "status": "running"}})
-                        ok, result = await run_tool(call["name"], args)
+                        if call["name"].startswith("browser_"):
+                            ok, result, image = await session.run(call["name"], args)
+                            shot = image or shot
+                        else:
+                            ok, result = await run_tool(call["name"], args)
                         yield event({"step": {**step, "status": "done" if ok else "failed"}})
                         if call["name"] == "web_search" and ok:
                             url = top_url(result)
-                            if url:
+                            if url and url not in pages:
                                 read = {"id": f"{step['id']}:read", "name": "web_fetch", "detail": url[:200]}
                                 yield event({"step": {**read, "status": "running"}})
                                 read_ok, page = await run_tool("web_fetch", {"url": url})
                                 yield event({"step": {**read, "status": "done" if read_ok else "failed"}})
                                 if read_ok:
+                                    pages[url] = page
                                     result += "\n\nTop result page:\n" + page
+                        if seen and ok:
+                            pages[seen] = result
                         conversation.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+                    if shot:
+                        for item in conversation:
+                            if item.get("role") == "user" and isinstance(item.get("content"), list) and item["content"][0].get("text") == SHOT:
+                                item["content"] = "(older screenshot removed)"
+                        conversation.append({"role": "user", "content": [
+                            {"type": "text", "text": SHOT}, {"type": "image_url", "image_url": {"url": shot}}]})
             except (PublicAPIError, NoEligibleCandidate) as exc:
                 yield event({"error": {"message": exc.message}})
             except Exception:
                 logger.exception("site chat failed")
                 yield event({"error": {"message": "The reply could not be completed."}})
+            finally:
+                await session.close()
             yield b"data: [DONE]\n\n"
 
         return StreamingResponse(
