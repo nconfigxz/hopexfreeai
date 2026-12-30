@@ -244,6 +244,12 @@ class GatewayRouter:
 
     @staticmethod
     def _public_fallback_error(failure: UpstreamFailure) -> NoEligibleCandidate:
+        if failure.error_code == "safety_check_unavailable":
+            return NoEligibleCandidate(
+                "safety_check_unavailable",
+                "Image checking is temporarily unavailable. Try again shortly.",
+                503,
+            )
         if failure.error_code == "model_context_limit":
             return NoEligibleCandidate(
                 "context_length_exceeded",

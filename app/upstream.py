@@ -237,6 +237,8 @@ def _classify_http_failure(status: int, body: bytes, headers: httpx.Headers, can
         return UpstreamFailure("upstream_invalid_request", status, True, "endpoint", retry_after, "upstream rejected translated request")
     if status == 408:
         return UpstreamFailure("upstream_timeout", status, idempotent_retry, "base", retry_after, "upstream timed out")
+    if status == 503 and "content safety screening" in text:
+        return UpstreamFailure("safety_check_unavailable", status, idempotent_retry, "base", retry_after, "upstream safety screening unavailable")
     if status >= 500:
         return UpstreamFailure("provider_error", status, idempotent_retry, "base", retry_after, "upstream server error")
     return UpstreamFailure("upstream_rejected", status, False, "base", retry_after, "upstream rejected request")
