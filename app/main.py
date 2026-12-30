@@ -289,12 +289,22 @@ def create_app(
 
         async def generate():
             # The model picks each tool; only answer text and step status leave the server.
+            thinking_id = None
+            thinking_count = 0
             try:
                 for turn in range(6):
                     text, calls = "", {}
                     async for _, delta in router.stream(config, build(turn), request.state.request_id, "site-test", None):
                         if await request.is_disconnected():
                             return
+                        if effort != "off" and (delta.reasoning_content or delta.reasoning_summary) and thinking_id is None:
+                            thinking_id = f"thinking_{thinking_count}"
+                            thinking_count += 1
+                            yield event({"step": {"id": thinking_id, "name": "thinking", "status": "running"}})
+                        if delta.content or delta.tool_calls:
+                            if thinking_id is not None:
+                                yield event({"step": {"id": thinking_id, "name": "thinking", "status": "done"}})
+                                thinking_id = None
                         if delta.content:
                             text += delta.content
                             yield event({"choices": [{"delta": {"content": delta.content}}]})
@@ -304,6 +314,9 @@ def create_app(
                             call["id"] = part.get("id") or call["id"]
                             call["name"] = function.get("name") or call["name"]
                             call["arguments"] += function.get("arguments") or ""
+                    if thinking_id is not None:
+                        yield event({"step": {"id": thinking_id, "name": "thinking", "status": "done"}})
+                        thinking_id = None
                     calls = [call for call in calls.values() if call["name"]][:4]
                     if not calls or turn == 5:
                         break

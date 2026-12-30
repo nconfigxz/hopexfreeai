@@ -493,14 +493,15 @@ h2 {
 .work.is-running .work-toggle span { animation: pulse-text 1s ease-in-out infinite alternate; }
 .work-body { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .3s ease, opacity .3s ease, visibility 0s linear .3s; }
 .work.is-open .work-body { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
-.work ol { min-height: 0; overflow: hidden; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-.work li { counter-increment: step; display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 8px; margin-top: 8px; padding: 9px 11px; border: 1px solid #e8e8e8; border-radius: 2px; font-size: 12px; animation: enter .35s ease both; }
-.work li::before { content: counter(step); color: #666; }
-.work li::after { grid-column: 3; grid-row: 1; content: "\2713"; }
-.work li[data-status="running"]::after { content: ""; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: #111; animation: pulse .9s ease-in-out infinite alternate; }
-.work li[data-status="failed"]::after { content: "\00d7"; }
-.work li b { grid-column: 2; grid-row: 1; font-weight: 650; }
-.work li small { grid-column: 2 / -1; color: #666; font-size: 11px; overflow-wrap: anywhere; }
+.work ol { min-height: 0; overflow: hidden; margin: 0; padding: 0; list-style: none; }
+.work li { display: grid; grid-template-columns: 1fr; gap: 2px; margin-top: 8px; padding: 2px 0; font-size: 12px; animation: enter .35s ease both; }
+.work li b { font-weight: 650; }
+.work li[data-status="running"] b { background: linear-gradient(90deg, #111 0%, #111 35%, #aaa 50%, #111 65%, #111 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; animation: shimmer 1.5s linear infinite; }
+.work li small { color: #666; font-size: 11px; overflow-wrap: anywhere; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .work li[data-status="running"] b { animation: none; background: none; color: inherit; -webkit-text-fill-color: currentColor; }
+}
 @keyframes pulse-text { from { opacity: .45; } to { opacity: 1; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pulse { from { opacity: .2; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }

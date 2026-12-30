@@ -431,9 +431,35 @@
     reader.readAsDataURL(file);
   });
 
-  const toolNames = { web_search: 'Search', web_fetch: 'Fetch', web_extract: 'Extract', web_map: 'Map', web_crawl: 'Crawl' };
+  const toolTitles = {
+    web_search: { running: 'Searching the web', done: 'Searched the web' },
+    web_fetch: { running: 'Reading page', done: 'Read a page' },
+    web_extract: { running: 'Extracting details', done: 'Extracted details' },
+    web_map: { running: 'Mapping site', done: 'Mapped the site' },
+    web_crawl: { running: 'Crawling site', done: 'Crawled the site' },
+  };
 
-  // Collapsible list of the tool steps behind one reply.
+  function formatDuration(ms) {
+    const seconds = Math.max(1, Math.round(ms / 1000));
+    return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  }
+
+  function stepTitle(name, status, elapsed) {
+    if (name === 'thinking') {
+      if (status === 'done') return `Thought for ${formatDuration(elapsed)}`;
+      if (status === 'failed') return 'Thinking failed';
+      if (status === 'stopped') return 'Thinking stopped';
+      return 'Thinking';
+    }
+    const titles = toolTitles[name];
+    const running = titles?.running || name;
+    if (status === 'running') return running;
+    if (status === 'done') return titles?.done || name;
+    if (status === 'stopped') return `${running} stopped`;
+    return `${running} failed`;
+  }
+
+  // Collapsible list of the steps behind one reply.
   function createWork(before) {
     const root = document.createElement('div');
     root.className = 'work is-open is-running';
@@ -446,37 +472,47 @@
       root.classList.toggle('is-open', value);
       toggle.setAttribute('aria-expanded', String(value));
     };
+    const setStatus = (entry, status) => {
+      entry.item.dataset.status = status;
+      const elapsed = Date.now() - entry.started;
+      entry.title.textContent = stepTitle(entry.name, status, elapsed);
+    };
     toggle.addEventListener('click', () => open(!root.classList.contains('is-open')));
     chat.insertBefore(root, before);
     return {
-      step({ id, name, detail, status }) {
-        let item = items.get(id);
-        if (!item) {
-          item = document.createElement('li');
+      step({ id, name, detail, status = 'running' }) {
+        let entry = items.get(id);
+        if (!entry) {
+          const item = document.createElement('li');
           const title = document.createElement('b');
-          title.textContent = toolNames[name] || name;
-          const info = document.createElement('small');
-          info.textContent = detail;
-          item.append(title, info);
+          item.appendChild(title);
+          if (detail) {
+            const info = document.createElement('small');
+            info.textContent = detail;
+            item.appendChild(info);
+          }
           list.appendChild(item);
-          items.set(id, item);
+          entry = { item, title, name, started: Date.now() };
+          items.set(id, entry);
           if (root.classList.contains('is-running')) open(true);
           else this.resume();
           scrollDown();
         }
-        item.dataset.status = status;
+        setStatus(entry, status);
       },
       resume() {
         root.classList.add('is-running');
         toggle.firstChild.textContent = 'Working';
         open(true);
       },
-      finish() {
+      finish(outcome = 'done') {
         if (!root.classList.contains('is-running')) return;
         root.classList.remove('is-running');
-        list.querySelectorAll('li[data-status="running"]').forEach((item) => { item.dataset.status = 'failed'; });
-        const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
-        toggle.firstChild.textContent = `Worked for ${seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}`;
+        const status = outcome === 'stopped' ? 'stopped' : 'failed';
+        for (const entry of items.values()) {
+          if (entry.item.dataset.status === 'running') setStatus(entry, status);
+        }
+        toggle.firstChild.textContent = `Worked for ${formatDuration(Date.now() - started)}`;
         open(false);
       },
     };
@@ -640,7 +676,7 @@
       messageNode.value = message;
       setImage(picture);
     } finally {
-      work?.finish();
+      work?.finish(signal.aborted ? 'stopped' : 'failed');
       replyNode.classList.remove('is-waiting');
       setGenerating(false);
     }
