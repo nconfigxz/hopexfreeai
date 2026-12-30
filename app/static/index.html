@@ -86,15 +86,36 @@
       <a class="back-link" href="/">Back</a>
     </header>
 
-    <div class="reply" id="reply" aria-live="polite" aria-busy="false">
-      <p class="reply-empty" id="reply-empty">Ask hopexai anything.</p>
-      <p class="reply-text" id="reply-text"></p>
+    <div class="context" title="Context used">
+      <progress id="context-bar" max="100" value="0" aria-label="Context used"></progress>
+      <span id="context-label">0%</span>
+    </div>
+
+    <div class="chat" id="chat" aria-live="polite">
+      <p class="chat-empty" id="chat-empty">Ask Hope anything.</p>
     </div>
 
     <form class="composer" id="composer">
+      <div class="attachment" id="attachment" hidden>
+        <img id="attachment-preview" alt="Attached image">
+        <button class="icon-button" id="attachment-remove" type="button" aria-label="Remove image">&times;</button>
+      </div>
       <label class="visually-hidden" for="message">Message</label>
-      <textarea id="message" rows="2" maxlength="4000" placeholder="Message" required></textarea>
-      <button class="button button-solid" id="send" type="submit">Send</button>
+      <textarea id="message" rows="2" maxlength="4000" placeholder="Message"></textarea>
+      <div class="composer-row">
+        <button class="icon-button" id="attach" type="button" aria-label="Add image" title="Add image">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <input id="image-input" type="file" accept="image/*" hidden>
+        <label class="visually-hidden" for="effort">Reasoning</label>
+        <select id="effort">
+          <option value="off">Reasoning: Off</option>
+          <option value="low">Reasoning: Low</option>
+          <option value="medium">Reasoning: Medium</option>
+          <option value="high">Reasoning: High</option>
+        </select>
+        <button class="button button-solid" id="send" type="submit">Send</button>
+      </div>
     </form>
 
     <footer class="footer"><span>HopeXAI</span><span>Private by design.</span></footer>

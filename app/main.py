@@ -224,9 +224,28 @@ def create_app(
         origin = request.headers.get("origin", "")
         if urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower():
             raise PublicAPIError(403, "Cross-origin testing is not allowed.", "authentication_error", "origin_not_allowed")
-        message = body.get("message")
-        if not isinstance(message, str) or not message.strip() or len(message) > 4000:
-            raise PublicAPIError(400, "Message must be 1 to 4000 characters.", "invalid_request_error", "invalid_message")
+        messages = body.get("messages")
+        effort = body.get("effort", "off")
+
+        def valid(item) -> bool:
+            if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
+                return False
+            content = item.get("content")
+            if isinstance(content, str):
+                return 0 < len(content) <= 60000
+            return item["role"] == "user" and isinstance(content, list) and 0 < len(content) <= 2 and all(
+                isinstance(part, dict) and (
+                    (part.get("type") == "text" and isinstance(part.get("text"), str) and len(part["text"]) <= 4000)
+                    or (part.get("type") == "image_url" and isinstance(part.get("image_url"), dict)
+                        and str(part["image_url"].get("url", "")).startswith("data:image/"))
+                )
+                for part in content
+            )
+
+        if not isinstance(messages, list) or not 0 < len(messages) <= 200 or not all(valid(item) for item in messages):
+            raise PublicAPIError(400, "Invalid chat messages.", "invalid_request_error", "invalid_message")
+        if effort not in {"off", "low", "medium", "high"}:
+            raise PublicAPIError(400, "Invalid reasoning level.", "invalid_request_error", "invalid_reasoning_effort")
         # No API key here, so limit each visitor (per server instance).
         ip = get_client_ip(
             request,
@@ -238,11 +257,14 @@ def create_app(
         if len(test_hits) > 4096:
             test_hits.clear()
         recent = [hit for hit in test_hits.get(ip, []) if now - hit < 60]
-        if len(recent) >= 10:
+        if len(recent) >= 20:
             raise PublicAPIError(429, "Too many messages. Try again in a minute.", "rate_limit_error", "test_rate_limited")
         test_hits[ip] = recent + [now]
         canonical = parse_chat_request(
-            {"model": PUBLIC_MODEL, "messages": [{"role": "user", "content": message}], "stream": True, "max_tokens": 4096, "reasoning_enabled": False},
+            {
+                "model": PUBLIC_MODEL, "messages": messages, "stream": True, "max_tokens": 8192,
+                **({"reasoning_enabled": False} if effort == "off" else {"reasoning_effort": effort}),
+            },
             app_settings.max_messages,
             app_settings.max_tools,
             None,

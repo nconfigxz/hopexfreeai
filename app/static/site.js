@@ -323,12 +323,138 @@
     }
   });
 
-  const composer = document.getElementById('composer');
-  const messageNode = document.getElementById('message');
-  const sendButton = document.getElementById('send');
-  const reply = document.getElementById('reply');
-  const replyText = document.getElementById('reply-text');
-  const replyEmpty = document.getElementById('reply-empty');
+  const byId = (id) => document.getElementById(id);
+  const composer = byId('composer');
+  const messageNode = byId('message');
+  const sendButton = byId('send');
+  const chat = byId('chat');
+  const chatEmpty = byId('chat-empty');
+  const imageInput = byId('image-input');
+  const attachment = byId('attachment');
+  const preview = byId('attachment-preview');
+  const effortNode = byId('effort');
+  const contextBar = byId('context-bar');
+  const contextLabel = byId('context-label');
+  const contextLimit = 32000; // estimated tokens per web chat
+  let history = []; // memory only, so leaving the page ends the chat
+  let image = null;
+  let session = 0;
+
+  function estimate(messages) {
+    let total = 0;
+    for (const { content } of messages) {
+      for (const part of Array.isArray(content) ? content : [{ type: 'text', text: content }]) {
+        total += part.type === 'text' ? Math.ceil(part.text.length / 4) : 1000;
+      }
+    }
+    return total;
+  }
+
+  function updateContext() {
+    const percent = Math.min(100, Math.ceil((estimate(history) / contextLimit) * 100));
+    contextBar.value = percent;
+    contextLabel.textContent = `${percent}%`;
+  }
+
+  const scrollDown = () => { chat.scrollTop = chat.scrollHeight; };
+
+  function addNode(className, text) {
+    const node = document.createElement('div');
+    node.className = className;
+    node.textContent = text;
+    chatEmpty.hidden = true;
+    chat.appendChild(node);
+    scrollDown();
+    return node;
+  }
+
+  function setImage(value) {
+    image = value;
+    attachment.hidden = !value;
+    if (value) preview.src = value;
+    else preview.removeAttribute('src');
+  }
+
+  byId('attach').addEventListener('click', () => imageInput.click());
+  byId('attachment-remove').addEventListener('click', () => setImage(null));
+  imageInput.addEventListener('change', () => {
+    const file = imageInput.files[0];
+    imageInput.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const source = new Image();
+      source.onload = () => {
+        // Shrink before sending to stay within request size limits.
+        const scale = Math.min(1, 1280 / Math.max(source.width, source.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(source.width * scale));
+        canvas.height = Math.max(1, Math.round(source.height * scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(source, 0, 0, canvas.width, canvas.height);
+        setImage(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      source.onerror = () => addNode('chat-reply', 'That image format is not supported.');
+      source.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  async function request(messages, effort, onText) {
+    const response = await fetch('/api/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, effort }),
+      credentials: 'same-origin',
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data?.error?.message || `Request failed (HTTP ${response.status}).`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
+        const data = JSON.parse(line.slice(5));
+        if (data.error) throw new Error(data.error.message);
+        const text = data.choices?.[0]?.delta?.content;
+        if (text) onText(text);
+      }
+    }
+  }
+
+  async function compact() {
+    const current = session;
+    const line = addNode('chat-divider', 'Compacting');
+    let summary = '';
+    try {
+      await request([...history, { role: 'user', content: 'Summarize our conversation so far in under 300 words, keeping the facts, decisions and open questions needed to continue.' }], 'off', (text) => { summary += text; });
+    } catch (_) {
+      summary = '';
+    }
+    if (current !== session) return;
+    if (summary) {
+      history = [
+        { role: 'user', content: `Summary of our earlier conversation:\n${summary.slice(0, 8000)}` },
+        { role: 'assistant', content: 'Understood.' },
+      ];
+      line.textContent = 'Compacted';
+    } else {
+      history = history.slice(-2);
+      line.textContent = 'Compacted (older messages dropped)';
+    }
+    updateContext();
+    scrollDown();
+  }
 
   messageNode.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
@@ -339,65 +465,76 @@
   composer.addEventListener('submit', async (event) => {
     event.preventDefault();
     const message = messageNode.value.trim();
-    if (!message || sendButton.disabled) return;
+    const picture = image;
+    if ((!message && !picture) || sendButton.disabled) return;
+    const current = session;
     sendButton.disabled = true;
     messageNode.value = '';
-    replyText.textContent = '';
-    replyEmpty.hidden = true;
-    reply.classList.add('is-waiting');
-    reply.setAttribute('aria-busy', 'true');
+    setImage(null);
+
+    const bubble = addNode('chat-user', message);
+    if (picture) {
+      const thumb = document.createElement('img');
+      thumb.src = picture;
+      thumb.alt = 'Attached image';
+      thumb.addEventListener('load', scrollDown);
+      bubble.prepend(thumb);
+    }
+    const content = picture
+      ? [{ type: 'text', text: message || 'Describe this image.' }, { type: 'image_url', image_url: { url: picture } }]
+      : message;
+    // Only the newest image is resent, to keep requests small.
+    if (picture) {
+      history = history.map((item) => (Array.isArray(item.content)
+        ? { role: item.role, content: `${item.content[0].text} [earlier image]` }
+        : item));
+    }
+    const messages = [...history, { role: 'user', content }];
+
+    const replyNode = addNode('chat-reply is-waiting', '');
+    let answer = '';
     let queue = [];
     let typing = null;
     const type = () => {
-      const count = Math.max(1, Math.ceil(queue.length / 400));
+      const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
       const piece = document.createElement('span');
-      piece.textContent = queue.splice(0, count).join('');
-      replyText.appendChild(piece);
-      reply.scrollTop = reply.scrollHeight;
+      piece.textContent = queue.splice(0, Math.max(1, Math.ceil(queue.length / 150))).join('');
+      replyNode.appendChild(piece);
+      if (stick) scrollDown();
       typing = queue.length ? window.setTimeout(type, 22) : null;
     };
     try {
-      const response = await fetch('/api/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message }),
-        credentials: 'same-origin',
+      await request(messages, effortNode.value, (text) => {
+        answer += text;
+        replyNode.classList.remove('is-waiting');
+        queue.push(...Array.from(text));
+        if (typing === null) type();
       });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data?.error?.message || `Request failed (HTTP ${response.status}).`);
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop();
-        for (const line of lines) {
-          if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
-          const data = JSON.parse(line.slice(5));
-          if (data.error) throw new Error(data.error.message);
-          const text = data.choices?.[0]?.delta?.content;
-          if (!text) continue;
-          reply.classList.remove('is-waiting');
-          queue.push(...Array.from(text));
-          if (typing === null) type();
-        }
-      }
       while (typing !== null) await new Promise((done) => window.setTimeout(done, 30));
-      if (!replyText.textContent) replyText.textContent = 'No response. Try again.';
+      if (!answer) throw new Error('No response. Try again.');
+      replyNode.textContent = answer; // collapse the per-step spans
+      if (current !== session) return;
+      history = [...messages, { role: 'assistant', content: answer }];
+      updateContext();
+      if (estimate(history) >= contextLimit) await compact();
     } catch (error) {
       window.clearTimeout(typing);
-      queue = [];
-      replyText.textContent = error instanceof Error ? error.message : 'Something went wrong.';
+      replyNode.textContent = error instanceof Error ? error.message : 'Something went wrong.';
       messageNode.value = message;
+      setImage(picture);
     } finally {
-      reply.classList.remove('is-waiting');
-      reply.setAttribute('aria-busy', 'false');
+      replyNode.classList.remove('is-waiting');
       sendButton.disabled = false;
     }
+  });
+
+  window.addEventListener('pagehide', () => {
+    session += 1;
+    history = [];
+    chat.replaceChildren(chatEmpty);
+    chatEmpty.hidden = false;
+    messageNode.value = '';
+    setImage(null);
+    updateContext();
   });
 })();
