@@ -339,6 +339,34 @@
   let history = []; // memory only, so leaving the page ends the chat
   let image = null;
   let session = 0;
+  let controller = null; // set while a reply is being generated
+
+  const effortPanel = byId('effort-panel');
+  function openPanel(open) {
+    effortPanel.classList.toggle('is-open', open);
+    effortNode.setAttribute('aria-expanded', String(open));
+  }
+  effortNode.addEventListener('click', () => openPanel(!effortPanel.classList.contains('is-open')));
+  effortPanel.addEventListener('click', (event) => {
+    const option = event.target.closest('button');
+    if (!option) return;
+    effortNode.value = option.value;
+    byId('effort-label').textContent = `Reasoning: ${option.textContent}`;
+    effortPanel.querySelectorAll('button').forEach((item) => item.setAttribute('aria-pressed', String(item === option)));
+    openPanel(false);
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.effort')) openPanel(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') openPanel(false);
+  });
+
+  function setGenerating(active) {
+    controller = active ? new AbortController() : null;
+    sendButton.textContent = active ? 'Stop' : 'Send';
+    sendButton.classList.toggle('is-stop', active);
+  }
 
   function estimate(messages) {
     let total = 0;
@@ -408,6 +436,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages, effort }),
       credentials: 'same-origin',
+      signal: controller?.signal,
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
@@ -442,6 +471,10 @@
       summary = '';
     }
     if (current !== session) return;
+    if (controller?.signal.aborted) {
+      line.remove();
+      return;
+    }
     if (summary) {
       history = [
         { role: 'user', content: `Summary of our earlier conversation:\n${summary.slice(0, 8000)}` },
@@ -459,16 +492,22 @@
   messageNode.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
-    composer.requestSubmit();
+    if (!controller) composer.requestSubmit();
   });
 
   composer.addEventListener('submit', async (event) => {
     event.preventDefault();
+    openPanel(false);
+    if (controller) {
+      controller.abort();
+      return;
+    }
     const message = messageNode.value.trim();
     const picture = image;
-    if ((!message && !picture) || sendButton.disabled) return;
+    if (!message && !picture) return;
     const current = session;
-    sendButton.disabled = true;
+    setGenerating(true);
+    const { signal } = controller;
     messageNode.value = '';
     setImage(null);
 
@@ -503,6 +542,12 @@
       if (stick) scrollDown();
       typing = queue.length ? window.setTimeout(type, 22) : null;
     };
+    // Stop keeps what has been shown so far.
+    signal.addEventListener('abort', () => {
+      window.clearTimeout(typing);
+      typing = null;
+      queue = [];
+    });
     try {
       await request(messages, effortNode.value, (text) => {
         answer += text;
@@ -510,7 +555,8 @@
         queue.push(...Array.from(text));
         if (typing === null) type();
       });
-      while (typing !== null) await new Promise((done) => window.setTimeout(done, 30));
+      while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
+      if (signal.aborted) throw new Error('stopped');
       if (!answer) throw new Error('No response. Try again.');
       replyNode.textContent = answer; // collapse the per-step spans
       if (current !== session) return;
@@ -519,17 +565,27 @@
       if (estimate(history) >= contextLimit) await compact();
     } catch (error) {
       window.clearTimeout(typing);
+      if (current !== session) return;
+      if (signal.aborted) {
+        const shown = replyNode.textContent;
+        if (shown) history = [...messages, { role: 'assistant', content: shown }];
+        else replyNode.textContent = 'Stopped.';
+        updateContext();
+        return;
+      }
       replyNode.textContent = error instanceof Error ? error.message : 'Something went wrong.';
       messageNode.value = message;
       setImage(picture);
     } finally {
       replyNode.classList.remove('is-waiting');
-      sendButton.disabled = false;
+      setGenerating(false);
     }
   });
 
   window.addEventListener('pagehide', () => {
     session += 1;
+    controller?.abort();
+    openPanel(false);
     history = [];
     chat.replaceChildren(chatEmpty);
     chatEmpty.hidden = false;

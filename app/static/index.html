@@ -107,13 +107,18 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <input id="image-input" type="file" accept="image/*" hidden>
-        <label class="visually-hidden" for="effort">Reasoning</label>
-        <select id="effort">
-          <option value="off">Reasoning: Off</option>
-          <option value="low">Reasoning: Low</option>
-          <option value="medium">Reasoning: Medium</option>
-          <option value="high">Reasoning: High</option>
-        </select>
+        <div class="effort">
+          <button class="effort-toggle" id="effort" type="button" value="off" aria-haspopup="true" aria-expanded="false" aria-controls="effort-panel">
+            <span id="effort-label">Reasoning: Off</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+          </button>
+          <div class="effort-panel" id="effort-panel" role="group" aria-label="Reasoning">
+            <button type="button" value="off" aria-pressed="true">Off</button>
+            <button type="button" value="low" aria-pressed="false">Low</button>
+            <button type="button" value="medium" aria-pressed="false">Medium</button>
+            <button type="button" value="high" aria-pressed="false">High</button>
+          </div>
+        </div>
         <button class="button button-solid" id="send" type="submit">Send</button>
       </div>
     </form>
