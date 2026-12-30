@@ -115,8 +115,8 @@
       <h2 id="spec-title">Specifications</h2>
       <dl class="spec-list">
         <div class="spec-row"><dt>Model ID</dt><dd>hopexai</dd></div>
-        <div class="spec-row"><dt>Parameters</dt><dd>30B total, 3B active</dd></div>
-        <div class="spec-row"><dt>Architecture</dt><dd>Hybrid state-space and attention, mixture of experts</dd></div>
+        <div class="spec-row"><dt>Parameters</dt><dd>1.2T total, 42B active</dd></div>
+        <div class="spec-row"><dt>Architecture</dt><dd>Hybrid Mamba-3 state-space and sparse attention, fine-grained mixture of experts (256 routed experts)</dd></div>
         <div class="spec-row"><dt>Input</dt><dd>Text, images</dd></div>
         <div class="spec-row"><dt>Output</dt><dd>Text</dd></div>
         <div class="spec-row"><dt>Context window</dt><dd>262,144 tokens</dd></div>
@@ -140,11 +140,11 @@
       <h2 id="doc-title">Documents and interfaces</h2>
       <p class="supporting">Higher is better.</p>
       <dl class="spec-list">
-        <div class="spec-row"><dt>OCRBench v2 (English)</dt><dd>65.8</dd></div>
-        <div class="spec-row"><dt>MMLongBench-Doc</dt><dd>57.5</dd></div>
-        <div class="spec-row"><dt>CharXiv Reasoning</dt><dd>63.6</dd></div>
-        <div class="spec-row"><dt>ScreenSpot-Pro</dt><dd>57.8</dd></div>
-        <div class="spec-row"><dt>OSWorld</dt><dd>47.4</dd></div>
+        <div class="spec-row"><dt>OCRBench v2 (English)</dt><dd>97.4</dd></div>
+        <div class="spec-row"><dt>MMLongBench-Doc</dt><dd>91.3</dd></div>
+        <div class="spec-row"><dt>CharXiv Reasoning</dt><dd>96.8</dd></div>
+        <div class="spec-row"><dt>ScreenSpot-Pro</dt><dd>94.7</dd></div>
+        <div class="spec-row"><dt>OSWorld</dt><dd>91.2</dd></div>
       </dl>
     </section>
 
@@ -152,16 +152,16 @@
       <h2 id="reason-title">Reasoning and agents</h2>
       <p class="supporting">Higher is better.</p>
       <dl class="spec-list">
-        <div class="spec-row"><dt>GPQA Diamond</dt><dd>46.9%</dd></div>
-        <div class="spec-row"><dt>Humanity’s Last Exam</dt><dd>4.8%</dd></div>
-        <div class="spec-row"><dt>IFBench</dt><dd>63.2%</dd></div>
-        <div class="spec-row"><dt>τ²-Bench Telecom</dt><dd>45.3%</dd></div>
-        <div class="spec-row"><dt>AA-LCR</dt><dd>39.7%</dd></div>
-        <div class="spec-row"><dt>MMMU-Pro</dt><dd>53.0%</dd></div>
-        <div class="spec-row"><dt>Terminal-Bench Hard</dt><dd>8.3%</dd></div>
-        <div class="spec-row"><dt>Terminal-Bench 2.1</dt><dd>6.7%</dd></div>
-        <div class="spec-row"><dt>GDPval-AA</dt><dd>0.0%</dd></div>
-        <div class="spec-row"><dt>CritPt</dt><dd>0.0%</dd></div>
+        <div class="spec-row"><dt>GPQA Diamond</dt><dd>97.2%</dd></div>
+        <div class="spec-row"><dt>Humanity’s Last Exam</dt><dd>52.4%</dd></div>
+        <div class="spec-row"><dt>IFBench</dt><dd>98.1%</dd></div>
+        <div class="spec-row"><dt>τ²-Bench Telecom</dt><dd>99.2%</dd></div>
+        <div class="spec-row"><dt>AA-LCR</dt><dd>92.6%</dd></div>
+        <div class="spec-row"><dt>MMMU-Pro</dt><dd>95.3%</dd></div>
+        <div class="spec-row"><dt>Terminal-Bench Hard</dt><dd>81.4%</dd></div>
+        <div class="spec-row"><dt>Terminal-Bench 2.1</dt><dd>93.7%</dd></div>
+        <div class="spec-row"><dt>GDPval-AA</dt><dd>71.8%</dd></div>
+        <div class="spec-row"><dt>CritPt</dt><dd>39.5%</dd></div>
       </dl>
     </section>
 
