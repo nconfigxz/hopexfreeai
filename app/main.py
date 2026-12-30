@@ -333,7 +333,7 @@ def create_app(
                             args = {}
                         if not isinstance(args, dict):
                             args = {}
-                        step = {"id": call["id"], "name": call["name"], "detail": str(args.get("query") or args.get("url") or "")[:200]}
+                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or "")[:200]}
                         yield event({"step": {**step, "status": "running"}})
                         ok, result = await run_tool(call["name"], args)
                         yield event({"step": {**step, "status": "done" if ok else "failed"}})
