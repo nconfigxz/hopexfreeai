@@ -335,7 +335,7 @@
   const effortNode = byId('effort');
   const contextBar = byId('context-bar');
   const contextLabel = byId('context-label');
-  const contextLimit = 200000; // estimated tokens per web chat
+  const contextLimit = 262144; // estimated tokens per web chat
   let history = []; // memory only, so leaving the page ends the chat
   let image = null;
   let session = 0;
@@ -372,7 +372,7 @@
     let total = 0;
     for (const { content } of messages) {
       for (const part of Array.isArray(content) ? content : [{ type: 'text', text: content }]) {
-        total += part.type === 'text' ? Math.ceil(part.text.length / 4) : 1000;
+        total += part.type === 'text' ? Math.ceil(part.text.length / 3) : 1024;
       }
     }
     return total;
@@ -382,7 +382,7 @@
     const percent = Math.min(100, Math.ceil((estimate(messages) / contextLimit) * 100));
     contextBar.value = percent;
     const short = (count) => (count < 1000 ? String(count) : `${Number((count / 1000).toFixed(1))}k`);
-    contextLabel.textContent = `${short(estimate(messages))} / ${short(contextLimit)}`;
+    contextLabel.textContent = `${short(estimate(messages))} / ${Math.floor(contextLimit / 1000)}k`;
   }
 
   const scrollDown = () => { chat.scrollTop = chat.scrollHeight; };
@@ -566,7 +566,7 @@
       history = [...messages, { role: 'assistant', content: answer }];
       updateContext();
       // The server also caps a request at 200 messages.
-      if (estimate(history) >= contextLimit || history.length >= 190) await compact();
+      if (estimate(history) >= contextLimit - 12000 || history.length >= 190) await compact();
     } catch (error) {
       window.clearTimeout(typing);
       if (current !== session) return;
