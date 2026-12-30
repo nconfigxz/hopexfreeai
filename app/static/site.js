@@ -431,7 +431,105 @@
     reader.readAsDataURL(file);
   });
 
+  // Small Markdown renderer. All text is escaped before any tag is added.
+  const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function inline(text) {
+    return text.split(/(``[^\n]+?``|`[^`\n]+`)/).map((part, i) => {
+      if (i % 2) {
+        const ticks = part.startsWith('``') ? 2 : 1;
+        return `<code>${escapeHtml(part.slice(ticks, -ticks).trim())}</code>`;
+      }
+      return escapeHtml(part)
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+        .replace(/\*\*\*(\S(?:.*?\S)?)\*\*\*/g, '<strong><em>$1</em></strong>')
+        .replace(/\*\*(\S(?:.*?\S)?)\*\*|__(\S(?:.*?\S)?)__/g, (_, a, b) => `<strong>${a || b}</strong>`)
+        .replace(/(^|[^\w*])\*([^\s*](?:[^*]*[^\s*])?)\*(?![\w*])/g, '$1<em>$2</em>')
+        .replace(/(^|[^\w])_([^\s_](?:[^_]*[^\s_])?)_(?!\w)/g, '$1<em>$2</em>')
+        .replace(/~~(.+?)~~/g, '<del>$1</del>');
+    }).join('');
+  }
+
+  const listItem = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  const tableRule = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+  const cells = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+
+  function markdown(source) {
+    const lines = source.replace(/\r/g, '').split('\n');
+    let html = '';
+    let i = 0;
+    const startsBlock = (n) => /^\s*(```|#{1,6}\s|>)/.test(lines[n]) || listItem.test(lines[n])
+      || (lines[n].includes('|') && lines[n + 1]?.includes('|') && tableRule.test(lines[n + 1]));
+    function list() {
+      const [, indent, marker] = lines[i].match(listItem);
+      const tag = /\d/.test(marker) ? 'ol' : 'ul';
+      let out = tag === 'ol' ? `<ol start="${parseInt(marker, 10)}">` : '<ul>';
+      let open = false;
+      while (i < lines.length) {
+        const match = lines[i].match(listItem);
+        if (!match) {
+          if (open && /^\s+\S/.test(lines[i]) && !/^\s*```/.test(lines[i])) { out += `<br>${inline(lines[i++].trim())}`; continue; }
+          if (!lines[i].trim() && listItem.test(lines[i + 1] || '')) { i += 1; continue; }
+          break;
+        }
+        if (match[1].length > indent.length) { out += list(); continue; }
+        if (match[1].length < indent.length || /\d/.test(match[2]) !== (tag === 'ol')) break;
+        out += `${open ? '</li>' : ''}<li>${inline(match[3])}`;
+        open = true;
+        i += 1;
+      }
+      return `${out}</li></${tag}>`;
+    }
+    while (i < lines.length) {
+      const line = lines[i];
+      let match;
+      if (!line.trim()) { i += 1; continue; }
+      if ((match = line.match(/^\s*```\s*([\w+#.-]*)/))) {
+        const code = [];
+        for (i += 1; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i += 1) code.push(lines[i]);
+        i += 1;
+        html += `<div class="code"><div class="code-bar"><span>${escapeHtml(match[1] || 'code')}</span><button type="button" class="code-copy">Copy</button></div><pre><code>${escapeHtml(code.join('\n'))}</code></pre></div>`;
+      } else if ((match = line.match(/^\s*(#{1,6})\s+(.*)$/))) {
+        const level = Math.min(match[1].length + 1, 5);
+        html += `<h${level}>${inline(match[2])}</h${level}>`;
+        i += 1;
+      } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+        html += '<hr>';
+        i += 1;
+      } else if (/^\s*>/.test(line)) {
+        const quote = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''));
+        html += `<blockquote>${markdown(quote.join('\n'))}</blockquote>`;
+      } else if (listItem.test(line)) {
+        html += list();
+      } else if (line.includes('|') && lines[i + 1]?.includes('|') && tableRule.test(lines[i + 1])) {
+        const row = (values, tag) => `<tr>${values.map((v) => `<${tag}>${inline(v)}</${tag}>`).join('')}</tr>`;
+        let body = '';
+        const head = row(cells(line), 'th');
+        for (i += 2; i < lines.length && lines[i].includes('|'); i += 1) body += row(cells(lines[i]), 'td');
+        html += `<div class="table"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+      } else {
+        const text = [inline(lines[i++])];
+        while (i < lines.length && lines[i].trim() && !startsBlock(i)) text.push(inline(lines[i++]));
+        html += `<p>${text.join('<br>')}</p>`;
+      }
+    }
+    return html;
+  }
+
+  function render(node, text) {
+    node.classList.add('md');
+    node.innerHTML = markdown(text);
+  }
+
+  chat.addEventListener('click', (event) => {
+    const button = event.target.closest('.code-copy');
+    if (button) copyText(button.closest('.code').querySelector('code').textContent, 'Code');
+  });
+
   const toolTitles = {
+    reading: { running: 'Reading results', done: 'Read results' },
+    writing: { running: 'Writing answer', done: 'Wrote answer' },
     web_search: { running: 'Searching the web', done: 'Searched the web' },
     web_fetch: { running: 'Reading page', done: 'Read a page' },
     web_extract: { running: 'Extracting details', done: 'Extracted details' },
@@ -625,14 +723,14 @@
     let answer = '';
     let queue = [];
     let typing = null;
+    let shown = '';
     const type = () => {
       const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
-      const piece = document.createElement('span');
-      piece.textContent = queue.splice(0, Math.max(1, Math.ceil(queue.length / 150))).join('');
-      replyNode.appendChild(piece);
-      updateContext([...messages, { role: 'assistant', content: replyNode.textContent }]);
+      shown += queue.splice(0, Math.max(1, Math.ceil(queue.length / 30))).join('');
+      render(replyNode, shown);
+      updateContext([...messages, { role: 'assistant', content: shown }]);
       if (stick) scrollDown();
-      typing = queue.length ? window.setTimeout(type, 22) : null;
+      typing = queue.length ? window.setTimeout(type, 40) : null;
     };
     // Stop keeps what has been shown so far.
     signal.addEventListener('abort', () => {
@@ -642,7 +740,6 @@
     });
     try {
       await request(messages, effortNode.value, (text) => {
-        work?.finish();
         answer += text;
         replyNode.classList.remove('is-waiting');
         queue.push(...Array.from(text));
@@ -655,7 +752,8 @@
       while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
       if (signal.aborted) throw new Error('stopped');
       if (!answer) throw new Error('No response. Try again.');
-      replyNode.textContent = answer; // collapse the per-step spans
+      render(replyNode, answer);
+      work?.finish();
       if (current !== session) return;
       history = [...messages, { role: 'assistant', content: answer }];
       updateContext();
@@ -666,12 +764,12 @@
       if (current !== session) return;
       updateContext();
       if (signal.aborted) {
-        const shown = replyNode.textContent;
         if (shown) history = [...messages, { role: 'assistant', content: shown }];
         else replyNode.textContent = 'Stopped.';
         updateContext();
         return;
       }
+      replyNode.classList.remove('md');
       replyNode.textContent = error instanceof Error ? error.message : 'Something went wrong.';
       messageNode.value = message;
       setImage(picture);

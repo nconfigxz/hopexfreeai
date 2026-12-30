@@ -51,10 +51,11 @@ def chat_completion_body(response: CanonicalResponse, request_id: str) -> dict[s
     message: dict[str, Any] = {"role": "assistant", "content": response.content}
     if response.tool_calls:
         message["tool_calls"] = response.tool_calls
-    if response.reasoning_summary:
-        message["reasoning_summary"] = response.reasoning_summary
+    # One field only: clients that read both show the thinking twice.
     if response.reasoning_content:
         message["reasoning_content"] = response.reasoning_content
+    elif response.reasoning_summary:
+        message["reasoning_summary"] = response.reasoning_summary
     if response.refusal:
         message["refusal"] = response.refusal
     body: dict[str, Any] = {

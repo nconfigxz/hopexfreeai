@@ -272,7 +272,7 @@ async def test_reasoning_summary_and_content_are_exposed_without_private_chain(t
         )
         assert response.status_code == 200, response.text
         message = response.json()["choices"][0]["message"]
-        assert message["reasoning_summary"] == "I compared the relevant quantities."
+        assert "reasoning_summary" not in message
         assert message["reasoning_content"] == "I compared the relevant quantities."
         assert "secret chain of thought" not in response.text
         upstream_body = [call for call in mock.calls if call["method"] == "POST"][-1]["body"]

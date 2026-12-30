@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 import httpx
 
@@ -25,6 +26,12 @@ TOOLS = [
     _tool("web_map", "List a site's URLs without reading every page.", url="Site URL"),
     _tool("web_crawl", "Follow links and read several pages of a site.", url="Start URL", instructions="What to look for"),
 ]
+
+
+def top_url(result: str) -> str:
+    """First result URL of a search, or "" (the JSON may be cut off)."""
+    match = re.search(r'"url":\s*"(https?://[^"\\]+)"', result)
+    return match.group(1) if match else ""
 
 
 async def run_tool(name: str, args: dict) -> tuple[bool, str]:
