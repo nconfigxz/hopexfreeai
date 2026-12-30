@@ -262,7 +262,8 @@ def create_app(
         test_hits[ip] = recent + [now]
         canonical = parse_chat_request(
             {
-                "model": PUBLIC_MODEL, "messages": messages, "stream": True, "max_tokens": 8192,
+                "model": PUBLIC_MODEL, "stream": True,
+                "messages": [{"role": "system", "content": "Keep replies short and simple. Never use em dashes."}, *messages], "max_tokens": 8192,
                 **({"reasoning_enabled": False} if effort == "off" else {"reasoning_effort": effort}),
             },
             app_settings.max_messages,
