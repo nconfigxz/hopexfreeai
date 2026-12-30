@@ -179,10 +179,11 @@ async def chat_stream_body(
             public_delta: dict[str, Any] = {}
             if delta.content is not None:
                 public_delta["content"] = delta.content
-            if delta.reasoning_summary is not None:
-                public_delta["reasoning_summary"] = delta.reasoning_summary
+            # Send reasoning in one field only: clients that read both show it twice.
             if delta.reasoning_content is not None:
                 public_delta["reasoning_content"] = delta.reasoning_content
+            elif delta.reasoning_summary is not None:
+                public_delta["reasoning_summary"] = delta.reasoning_summary
             if delta.tool_calls:
                 public_delta["tool_calls"] = delta.tool_calls
             if delta.refusal:
