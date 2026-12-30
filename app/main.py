@@ -209,6 +209,70 @@ def create_app(
         page = page.replace('id="info-view" hidden>', 'id="info-view">', 1)
         return HTMLResponse(page)
 
+    @application.get("/test", include_in_schema=False)
+    async def test_page():
+        page = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+        page = page.replace('id="home-view">', 'id="home-view" hidden>', 1)
+        page = page.replace('id="test-view" hidden>', 'id="test-view">', 1)
+        return HTMLResponse(page)
+
+    test_hits: dict[str, list[float]] = {}
+
+    @application.post("/api/test", include_in_schema=False)
+    async def test_message(request: Request):
+        body = await read_json(request)
+        origin = request.headers.get("origin", "")
+        if urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower():
+            raise PublicAPIError(403, "Cross-origin testing is not allowed.", "authentication_error", "origin_not_allowed")
+        message = body.get("message")
+        if not isinstance(message, str) or not message.strip() or len(message) > 4000:
+            raise PublicAPIError(400, "Message must be 1 to 4000 characters.", "invalid_request_error", "invalid_message")
+        # No API key here, so limit each visitor (per server instance).
+        ip = get_client_ip(
+            request,
+            app_settings.trusted_proxy_cidrs,
+            vercel_proxy_secret=app_settings.vercel_proxy_secret,
+            vercel_runtime=app_settings.vercel_runtime,
+        )
+        now = time.monotonic()
+        if len(test_hits) > 4096:
+            test_hits.clear()
+        recent = [hit for hit in test_hits.get(ip, []) if now - hit < 60]
+        if len(recent) >= 10:
+            raise PublicAPIError(429, "Too many messages. Try again in a minute.", "rate_limit_error", "test_rate_limited")
+        test_hits[ip] = recent + [now]
+        canonical = parse_chat_request(
+            {"model": PUBLIC_MODEL, "messages": [{"role": "user", "content": message}], "stream": True, "max_tokens": 4096, "reasoning_effort": "low"},
+            app_settings.max_messages,
+            app_settings.max_tools,
+            None,
+        )
+        await config_manager.refresh_if_changed()
+        config = config_manager.snapshot.config
+
+        async def generate():
+            async for chunk in chat_stream_body(
+                router, config, canonical, request.state.request_id, "site-test", None,
+                disconnected=request.is_disconnected,
+            ):
+                # Only the answer and errors leave the server, never reasoning.
+                if not chunk.startswith(b"data: {"):
+                    yield chunk
+                    continue
+                data = json.loads(chunk[6:])
+                if "error" in data:
+                    yield chunk
+                    continue
+                text = "".join(c.get("delta", {}).get("content") or "" for c in data.get("choices", []))
+                if text:
+                    yield ("data: " + json.dumps({"choices": [{"delta": {"content": text}}]}) + "\n\n").encode()
+
+        return StreamingResponse(
+            generate(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     @application.get("/healthz", include_in_schema=False)
     async def healthz():
         return {"status": "ok"}

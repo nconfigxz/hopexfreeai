@@ -43,16 +43,23 @@
   const homeView = document.getElementById('home-view');
   const infoView = document.getElementById('info-view');
 
+  const testView = document.getElementById('test-view');
+  const titles = { '/info': 'HopeXAI — Model details', '/test': 'HopeXAI — Test' };
+
   function showView(moveFocus) {
-    const info = window.location.pathname === '/info';
-    homeView.hidden = info;
-    infoView.hidden = !info;
-    document.title = info ? 'HopeXAI — Model details' : 'HopeXAI — One API. Hope.';
-    if (info) infoView.scrollTop = 0;
-    if (moveFocus && info) document.getElementById('info-title').focus({ preventScroll: true });
+    const path = window.location.pathname;
+    homeView.hidden = path === '/info' || path === '/test';
+    infoView.hidden = path !== '/info';
+    testView.hidden = path !== '/test';
+    document.title = titles[path] || 'HopeXAI — One API. Hope.';
+    if (path === '/info') {
+      infoView.scrollTop = 0;
+      if (moveFocus) document.getElementById('info-title').focus({ preventScroll: true });
+    }
+    if (path === '/test' && moveFocus) document.getElementById('message').focus({ preventScroll: true });
   }
   window.addEventListener('popstate', () => showView(true));
-  document.querySelectorAll('a[href="/info"], a[href="/"]').forEach((link) => {
+  document.querySelectorAll('a[href="/info"], a[href="/test"], a[href="/"]').forEach((link) => {
     link.addEventListener('click', (event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -314,6 +321,73 @@
     } finally {
       generateButton.disabled = false;
       generateButton.textContent = 'Generate API key';
+    }
+  });
+
+  const composer = document.getElementById('composer');
+  const messageNode = document.getElementById('message');
+  const sendButton = document.getElementById('send');
+  const reply = document.getElementById('reply');
+  const replyText = document.getElementById('reply-text');
+  const replyEmpty = document.getElementById('reply-empty');
+
+  messageNode.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    composer.requestSubmit();
+  });
+
+  composer.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const message = messageNode.value.trim();
+    if (!message || sendButton.disabled) return;
+    sendButton.disabled = true;
+    messageNode.value = '';
+    replyText.textContent = '';
+    replyEmpty.hidden = true;
+    reply.classList.add('is-waiting');
+    reply.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch('/api/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+        credentials: 'same-origin',
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data?.error?.message || `Request failed (HTTP ${response.status}).`);
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
+          const data = JSON.parse(line.slice(5));
+          if (data.error) throw new Error(data.error.message);
+          const text = data.choices?.[0]?.delta?.content;
+          if (!text) continue;
+          reply.classList.remove('is-waiting');
+          const piece = document.createElement('span');
+          piece.textContent = text;
+          replyText.appendChild(piece);
+          reply.scrollTop = reply.scrollHeight;
+        }
+      }
+      if (!replyText.textContent) replyText.textContent = 'No response. Try again.';
+    } catch (error) {
+      replyText.textContent = error instanceof Error ? error.message : 'Something went wrong.';
+      messageNode.value = message;
+    } finally {
+      reply.classList.remove('is-waiting');
+      reply.setAttribute('aria-busy', 'false');
+      sendButton.disabled = false;
     }
   });
 })();

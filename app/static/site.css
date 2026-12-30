@@ -444,3 +444,18 @@ h2 {
 /* Center "More Info" between the key button and the footer line. */
 #home-view .key-section { padding-bottom: 0; }
 #home-view .more-info { padding: 2px 0 22px; }
+
+/* Test view */
+#home-view .more-info { padding-bottom: 8px; }
+.test-link { flex: 0 0 auto; align-self: center; display: flex; align-items: center; justify-content: center; min-width: 120px; margin-bottom: 14px; text-decoration: none; animation: enter .44s ease .24s both; }
+.reply { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px 0; }
+.reply-empty { margin: 0; color: #666; font-size: 14px; animation: enter .5s ease .1s both; }
+.reply-empty[hidden] { display: none; }
+.reply-text { margin: 0; font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.reply-text span { animation: fade .35s ease both; }
+.reply.is-waiting::after { content: ""; display: block; width: 8px; height: 8px; border-radius: 50%; background: #111; animation: pulse .9s ease-in-out infinite alternate; }
+.composer { flex: 0 0 auto; display: flex; align-items: flex-end; gap: 10px; padding: 14px 0; animation: enter .5s ease .12s both; }
+.composer textarea { flex: 1; min-width: 0; resize: none; padding: 10px 12px; border: 1px solid #e8e8e8; border-radius: 2px; font: inherit; font-size: 16px; line-height: 1.4; color: #111; background: #fff; transition: border-color .2s ease; }
+.composer textarea:focus { outline: none; border-color: #111; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pulse { from { opacity: .2; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
