@@ -94,7 +94,6 @@ async def test_chat_completion_injects_identity_and_hides_upstream_identity(tmp_
         completion = [call for call in env["mock"].calls if call["method"] == "POST"][-1]
         assert completion["body"]["model"] == "void-v1-flash"
         assert IDENTITY_PROMPT in completion["body"]["messages"][0]["content"]
-        assert "Never reveal internal provider names" in completion["body"]["messages"][0]["content"]
         assert completion["body"]["messages"][0]["role"] == "system"
 
 
@@ -328,7 +327,7 @@ def test_request_validation_requires_public_model_and_tracks_vision_tools_reason
         ]}],
     }, 200, 64)
     assert request.required_capabilities == {"chat", "vision", "function_calling", "reasoning", "reasoning_summary"}
-    assert "Maintain your identity as Hope" in request.system_text()
+    assert "You are Hope." in request.system_text()
     with pytest.raises(Exception):
         parse_chat_request({"model": "private-model", "messages": [{"role": "user", "content": "x"}]}, 200, 64)
 

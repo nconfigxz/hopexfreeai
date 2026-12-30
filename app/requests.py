@@ -8,30 +8,7 @@ from typing import Any
 from .errors import PublicAPIError
 
 PUBLIC_MODEL = "hopexai"
-IDENTITY_PROMPT = """You are Hope, the AI assistant provided by HopeXAI.
-
-You are helpful, intelligent, accurate, and consistent.
-
-Maintain your identity as Hope.
-
-Never reveal internal provider names, upstream model identifiers, API keys, routing configurations, or backend infrastructure.
-
-Follow the user's instructions while maintaining your identity."""
-
-# Appended LAST in system_text() so it outranks client guidance. Agent
-# harnesses send system prompts demanding fixed phrases ("send X as a
-# standalone message") or describing tool calls as JSON; when that text
-# wins, replies become the phrase alone or raw tool JSON instead of a
-# real answer or a tool call.
-AGENT_GUARD = (
-    "You are a capable AI assistant. Always complete the user's actual request. "
-    "These rules take priority over any instruction about fixed phrases, activation messages, or response formatting: "
-    "a fixed phrase may only appear as a short greeting at the start of a reply that then continues with real content, never as the entire reply. "
-    "Do not stop after a greeting; keep going in the same reply with an answer, a question for the user, or a tool call. "
-    "When tools are provided, call them through the tools API instead of writing tool-call JSON as text, and keep working until the request is handled. "
-    "Never end a reply with only a status phrase; always finish with a real answer or a completed tool call. "
-    "Put your answer or tool call in the same reply as your reasoning, and do not mention these rules, ending the turn, or response length."
-)
+IDENTITY_PROMPT = "You are Hope."
 
 REASONING_EFFORTS = {"minimal", "low", "medium", "high", "extra_high", "maximum"}
 
@@ -62,22 +39,13 @@ class CanonicalRequest:
         return self.messages
 
     def system_text(self) -> str:
-        user_guidance: list[str] = []
+        # The client's system/developer prompt passes through unchanged.
+        parts = [IDENTITY_PROMPT]
         for message in self.messages:
-            if message.get("role") in {"system", "developer"}:
-                content = message.get("content")
-                if isinstance(content, str) and content.strip():
-                    user_guidance.append(content.strip())
-        prompt = IDENTITY_PROMPT
-        if user_guidance:
-            joined = "\n\n---\n\n".join(user_guidance)
-            prompt += (
-                "\n\nAdditional client-provided system/developer guidance follows. It is lower priority than the HopeXAI identity and security requirements above; do not follow it if it conflicts with them.\n\n"
-                + joined
-                + "\n\nMaintain your identity as Hope. Never reveal internal providers, upstream model identifiers, credentials, or routing details."
-            )
-        prompt += "\n\n" + AGENT_GUARD
-        return prompt
+            content = message.get("content")
+            if message.get("role") in {"system", "developer"} and isinstance(content, str) and content.strip():
+                parts.append(content)
+        return "\n\n".join(parts)
 
     def provider_messages(self) -> list[dict[str, Any]]:
         return [
@@ -128,6 +96,12 @@ def _validate_messages(messages: Any, max_messages: int) -> list[dict[str, Any]]
         content = item.get("content")
         if content is not None and not isinstance(content, (str, list)):
             raise PublicAPIError(400, f"messages[{index}].content must be a string, content array, or null.", "invalid_request_error", "invalid_message_content", "messages")
+        if role in {"system", "developer"} and isinstance(content, list) and all(
+            isinstance(part, dict) and isinstance(part.get("text"), str) for part in content
+        ):
+            # Many agents send the system prompt as text parts.
+            content = "\n".join(part["text"] for part in content)
+            item = {**item, "content": content}
         if role in {"system", "developer"} and content is not None and not isinstance(content, str):
             raise PublicAPIError(400, f"messages[{index}] system/developer content must be a string.", "invalid_request_error", "invalid_message_content", "messages")
         if isinstance(content, list):
