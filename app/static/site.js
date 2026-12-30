@@ -349,12 +349,12 @@
     let queue = [];
     let typing = null;
     const type = () => {
-      const count = Math.max(1, Math.ceil(queue.length / 60));
+      const count = Math.max(1, Math.ceil(queue.length / 400));
       const piece = document.createElement('span');
       piece.textContent = queue.splice(0, count).join('');
       replyText.appendChild(piece);
       reply.scrollTop = reply.scrollHeight;
-      typing = queue.length ? window.setTimeout(type, 16) : null;
+      typing = queue.length ? window.setTimeout(type, 22) : null;
     };
     try {
       const response = await fetch('/api/test', {
@@ -383,7 +383,7 @@
           const text = data.choices?.[0]?.delta?.content;
           if (!text) continue;
           reply.classList.remove('is-waiting');
-          queue.push(...(text.match(/\s*\S{1,4}|\s+/g) || []));
+          queue.push(...Array.from(text));
           if (typing === null) type();
         }
       }
