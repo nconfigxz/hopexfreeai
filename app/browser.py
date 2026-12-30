@@ -153,12 +153,18 @@ class Session:
         return json.dumps({"url": self.page.url, "title": await self.page.title(),
                            "text": text[:4500], "clickable": list(dict.fromkeys(labels))[:30]}, ensure_ascii=False)
 
+    async def _check(self) -> None:
+        if not await public_url(self.page.url):
+            await self.page.goto("about:blank")
+            raise PermissionError
+
     async def _act(self, name: str, args: dict) -> tuple[str, str | None]:
         if name == "browser_open":
             await self._open(str(args.get("url", ""))[:2000])
         elif self.page is None:
             raise LookupError
         elif name == "browser_screenshot":
+            await self._check()
             image = await self.page.screenshot(type="jpeg", quality=55)
             return "Screenshot attached (800x600).", "data:image/jpeg;base64," + base64.b64encode(image).decode()
         elif name == "browser_click":
@@ -176,6 +182,7 @@ class Session:
         else:
             raise LookupError
         await self._settle()
+        await self._check()
         return await self._state(), None
 
     async def run(self, name: str, args: dict) -> tuple[bool, str, str | None]:

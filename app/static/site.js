@@ -623,10 +623,14 @@
   }
 
   async function request(messages, effort, onText, onStep) {
+    let resume = [];
+    let page = '';
+    for (;;) {
+    let next = null;
     const response = await fetch('/api/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, effort }),
+      body: JSON.stringify({ messages, effort, resume, page }),
       credentials: 'same-origin',
       signal: controller?.signal,
     });
@@ -648,9 +652,13 @@
         const data = JSON.parse(line.slice(5));
         if (data.error) throw new Error(data.error.message);
         if (data.step) onStep?.(data.step);
+        if (data.resume) next = data;
         const text = data.choices?.[0]?.delta?.content;
         if (text) onText(text);
       }
+    }
+    if (!next) return;
+    ({ resume, page } = next);
     }
   }
 
