@@ -415,7 +415,7 @@
       const source = new Image();
       source.onload = () => {
         // Shrink before sending to stay within request size limits.
-        const scale = Math.min(1, 1280 / Math.max(source.width, source.height));
+        const scale = Math.min(1, 768 / Math.max(source.width, source.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(source.width * scale));
         canvas.height = Math.max(1, Math.round(source.height * scale));
@@ -423,7 +423,7 @@
         context.fillStyle = '#fff';
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(source, 0, 0, canvas.width, canvas.height);
-        setImage(canvas.toDataURL('image/jpeg', 0.82));
+        setImage(canvas.toDataURL('image/jpeg', 0.7));
       };
       source.onerror = () => addNode('chat-reply', 'That image format is not supported.');
       source.src = reader.result;
