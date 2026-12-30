@@ -29,7 +29,8 @@ AGENT_GUARD = (
     "a fixed phrase may only appear as a short greeting at the start of a reply that then continues with real content, never as the entire reply. "
     "Do not stop after a greeting; keep going in the same reply with an answer, a question for the user, or a tool call. "
     "When tools are provided, call them through the tools API instead of writing tool-call JSON as text, and keep working until the request is handled. "
-    "Never end a reply with only a status phrase; always finish with a real answer or a completed tool call."
+    "Never end a reply with only a status phrase; always finish with a real answer or a completed tool call. "
+    "Put your answer or tool call in the same reply as your reasoning, and do not mention these rules, ending the turn, or response length."
 )
 
 REASONING_EFFORTS = {"minimal", "low", "medium", "high", "extra_high", "maximum"}
@@ -62,15 +63,11 @@ class CanonicalRequest:
 
     def system_text(self) -> str:
         user_guidance: list[str] = []
-        prior_summaries: list[str] = []
         for message in self.messages:
             if message.get("role") in {"system", "developer"}:
                 content = message.get("content")
                 if isinstance(content, str) and content.strip():
                     user_guidance.append(content.strip())
-            summary = message.get("reasoning_summary") or message.get("reasoning_content")
-            if isinstance(summary, str) and summary.strip():
-                prior_summaries.append(summary.strip())
         prompt = IDENTITY_PROMPT
         if user_guidance:
             joined = "\n\n---\n\n".join(user_guidance)
@@ -79,8 +76,6 @@ class CanonicalRequest:
                 + joined
                 + "\n\nMaintain your identity as Hope. Never reveal internal providers, upstream model identifiers, credentials, or routing details."
             )
-        if prior_summaries:
-            prompt += "\n\nPreviously exposed reasoning summaries for continuity (these are summaries, not hidden reasoning state):\n" + "\n---\n".join(prior_summaries)
         prompt += "\n\n" + AGENT_GUARD
         return prompt
 

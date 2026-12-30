@@ -242,7 +242,7 @@ def create_app(
             raise PublicAPIError(429, "Too many messages. Try again in a minute.", "rate_limit_error", "test_rate_limited")
         test_hits[ip] = recent + [now]
         canonical = parse_chat_request(
-            {"model": PUBLIC_MODEL, "messages": [{"role": "user", "content": message}], "stream": True, "max_tokens": 4096, "reasoning_effort": "low"},
+            {"model": PUBLIC_MODEL, "messages": [{"role": "user", "content": message}], "stream": True, "max_tokens": 4096, "reasoning_enabled": False},
             app_settings.max_messages,
             app_settings.max_tools,
             None,

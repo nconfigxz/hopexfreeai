@@ -56,7 +56,6 @@
       infoView.scrollTop = 0;
       if (moveFocus) document.getElementById('info-title').focus({ preventScroll: true });
     }
-    if (path === '/test' && moveFocus) document.getElementById('message').focus({ preventScroll: true });
   }
   window.addEventListener('popstate', () => showView(true));
   document.querySelectorAll('a[href="/info"], a[href="/test"], a[href="/"]').forEach((link) => {
@@ -347,6 +346,16 @@
     replyEmpty.hidden = true;
     reply.classList.add('is-waiting');
     reply.setAttribute('aria-busy', 'true');
+    let queue = [];
+    let typing = null;
+    const type = () => {
+      const count = Math.max(1, Math.ceil(queue.length / 60));
+      const piece = document.createElement('span');
+      piece.textContent = queue.splice(0, count).join('');
+      replyText.appendChild(piece);
+      reply.scrollTop = reply.scrollHeight;
+      typing = queue.length ? window.setTimeout(type, 16) : null;
+    };
     try {
       const response = await fetch('/api/test', {
         method: 'POST',
@@ -374,14 +383,15 @@
           const text = data.choices?.[0]?.delta?.content;
           if (!text) continue;
           reply.classList.remove('is-waiting');
-          const piece = document.createElement('span');
-          piece.textContent = text;
-          replyText.appendChild(piece);
-          reply.scrollTop = reply.scrollHeight;
+          queue.push(...(text.match(/\s*\S{1,4}|\s+/g) || []));
+          if (typing === null) type();
         }
       }
+      while (typing !== null) await new Promise((done) => window.setTimeout(done, 30));
       if (!replyText.textContent) replyText.textContent = 'No response. Try again.';
     } catch (error) {
+      window.clearTimeout(typing);
+      queue = [];
       replyText.textContent = error instanceof Error ? error.message : 'Something went wrong.';
       messageNode.value = message;
     } finally {
