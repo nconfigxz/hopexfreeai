@@ -431,7 +431,58 @@
     reader.readAsDataURL(file);
   });
 
-  async function request(messages, effort, onText) {
+  const toolNames = { web_search: 'Search', web_fetch: 'Fetch', web_extract: 'Extract', web_map: 'Map', web_crawl: 'Crawl' };
+
+  // Collapsible list of the tool steps behind one reply.
+  function createWork(before) {
+    const root = document.createElement('div');
+    root.className = 'work is-open is-running';
+    root.innerHTML = '<button type="button" class="work-toggle" aria-expanded="true"><span>Working</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><div class="work-body"><ol></ol></div>';
+    const toggle = root.querySelector('button');
+    const list = root.querySelector('ol');
+    const items = new Map();
+    const started = Date.now();
+    const open = (value) => {
+      root.classList.toggle('is-open', value);
+      toggle.setAttribute('aria-expanded', String(value));
+    };
+    toggle.addEventListener('click', () => open(!root.classList.contains('is-open')));
+    chat.insertBefore(root, before);
+    return {
+      step({ id, name, detail, status }) {
+        let item = items.get(id);
+        if (!item) {
+          item = document.createElement('li');
+          const title = document.createElement('b');
+          title.textContent = toolNames[name] || name;
+          const info = document.createElement('small');
+          info.textContent = detail;
+          item.append(title, info);
+          list.appendChild(item);
+          items.set(id, item);
+          if (root.classList.contains('is-running')) open(true);
+          else this.resume();
+          scrollDown();
+        }
+        item.dataset.status = status;
+      },
+      resume() {
+        root.classList.add('is-running');
+        toggle.firstChild.textContent = 'Working';
+        open(true);
+      },
+      finish() {
+        if (!root.classList.contains('is-running')) return;
+        root.classList.remove('is-running');
+        list.querySelectorAll('li[data-status="running"]').forEach((item) => { item.dataset.status = 'failed'; });
+        const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
+        toggle.firstChild.textContent = `Worked for ${seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`}`;
+        open(false);
+      },
+    };
+  }
+
+  async function request(messages, effort, onText, onStep) {
     const response = await fetch('/api/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -456,6 +507,7 @@
         if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
         const data = JSON.parse(line.slice(5));
         if (data.error) throw new Error(data.error.message);
+        if (data.step) onStep?.(data.step);
         const text = data.choices?.[0]?.delta?.content;
         if (text) onText(text);
       }
@@ -533,6 +585,7 @@
 
     const replyNode = addNode('chat-reply is-waiting', '');
     updateContext(messages);
+    let work = null;
     let answer = '';
     let queue = [];
     let typing = null;
@@ -553,10 +606,15 @@
     });
     try {
       await request(messages, effortNode.value, (text) => {
+        work?.finish();
         answer += text;
         replyNode.classList.remove('is-waiting');
         queue.push(...Array.from(text));
         if (typing === null) type();
+      }, (step) => {
+        work = work || createWork(replyNode);
+        work.step(step);
+        replyNode.classList.add('is-waiting');
       });
       while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
       if (signal.aborted) throw new Error('stopped');
@@ -582,6 +640,7 @@
       messageNode.value = message;
       setImage(picture);
     } finally {
+      work?.finish();
       replyNode.classList.remove('is-waiting');
       setGenerating(false);
     }
