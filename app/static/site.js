@@ -532,6 +532,7 @@
     browser_open: { running: 'Opening page', done: 'Opened page' },
     browser_screenshot: { running: 'Reading a shot', done: 'Read a shot' },
     browser_click: { running: 'Clicking element', done: 'Clicked element' },
+    browser_scroll: { running: 'Scrolling', done: 'Scrolled page' },
     browser_press: { running: 'Pressing keys', done: 'Pressed keys' },
     browser_type: { running: 'Typing', done: 'Typed text' },
     reading: { running: 'Reading results', done: 'Read results' },

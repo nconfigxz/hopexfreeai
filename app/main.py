@@ -36,7 +36,7 @@ from .secret_store import SecretStore
 from .security import PinnedAsyncHTTPTransport, URLGuard, get_client_ip
 from .settings import Settings
 from . import browser
-from .tools import TOOLS, run_tool, top_url
+from .tools import TOOLS, run_tool, top_urls
 from .upstream import UpstreamClient
 
 logger = logging.getLogger("hopexai.app")
@@ -278,7 +278,10 @@ def create_app(
             "Format replies in Markdown when it helps: ## headings for long answers, **bold** key points, *italic* for nuance, "
             "`inline code`, fenced ``` blocks with a language for code, bullet lists for sets, numbered lists for steps and rankings "
             "(best first), and tables for side-by-side comparisons. Short chat replies stay plain. "
-            "For deep search or research requests use deep_search, several times with different angles. "
+            "Work thoroughly, never from memory on factual questions: search, read the pages, then search again to check numbers "
+            "against a second source. For research use deep_search several times with different angles. "
+            "When asked about a website, open it with browser_open, scroll through it and try its buttons before answering. "
+            "Quote numbers exactly as the page shows them, and never claim something is missing before looking with the browser. "
             "Use browser_open for JavaScript pages or when web_fetch fails. To use or play a page, take browser_screenshot, "
             "then browser_click, browser_press or browser_type, and screenshot again to check. "
             "Prefer official sites; state a price or limit only if a page you read says it, and link that page. "
@@ -390,15 +393,17 @@ def create_app(
                             ok, result = await run_tool(call["name"], args)
                         yield event({"step": {**step, "status": "done" if ok else "failed"}})
                         if call["name"] == "web_search" and ok:
-                            url = top_url(result)
-                            if url and url not in pages:
-                                read = {"id": f"{step['id']}:read", "name": "web_fetch", "detail": url[:200]}
-                                yield event({"step": {**read, "status": "running"}})
-                                read_ok, page = await run_tool("web_fetch", {"url": url})
-                                yield event({"step": {**read, "status": "done" if read_ok else "failed"}})
+                            # Read the best three results at once, each shown as its own step.
+                            reads = [{"id": f"{step['id']}:{n}", "name": "web_fetch", "detail": url[:200], "url": url}
+                                     for n, url in enumerate(top_urls(result)) if url not in pages]
+                            for read in reads:
+                                yield event({"step": {"id": read["id"], "name": "web_fetch", "detail": read["detail"], "status": "running"}})
+                            fetched = await asyncio.gather(*(run_tool("web_fetch", {"url": r["url"]}) for r in reads))
+                            for read, (read_ok, page) in zip(reads, fetched):
+                                yield event({"step": {"id": read["id"], "name": "web_fetch", "status": "done" if read_ok else "failed"}})
                                 if read_ok:
-                                    pages[url] = page
-                                    result += "\n\nTop result page:\n" + page
+                                    pages[read["url"]] = page[:6000]
+                                    result += f"\n\nPage {read['url']}:\n{page[:6000]}"
                         if seen and ok:
                             pages[seen] = result
                         conversation.append({"role": "tool", "tool_call_id": call["id"], "content": result})

@@ -122,6 +122,47 @@ async def warm() -> None:
         pass  # the first real browser call reports the problem
 
 
+# Visible controls (including clickable divs and canvases) as "label @ x,y", plus image descriptions.
+SNAPSHOT = """() => {
+  const elements = [];
+  for (const e of document.querySelectorAll('body *')) {
+    if (elements.length >= 60) break;
+    const control = e.matches('button,a,input,select,textarea,canvas,summary,[role=button],[onclick]')
+      || (getComputedStyle(e).cursor === 'pointer' && getComputedStyle(e.parentElement).cursor !== 'pointer');
+    const r = e.getBoundingClientRect();
+    if (!control || !r.width || !r.height || r.bottom < 0 || r.top > innerHeight) continue;
+    const label = (e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.title || e.tagName).trim().slice(0, 60);
+    elements.push(`${label} @ ${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)}`);
+  }
+  const images = [...document.images].map((i) => i.alt || i.src.split('/').pop().slice(0, 60)).filter(Boolean).slice(0, 30);
+  return { text: document.body.innerText, elements, images };
+}"""
+
+
+async def read(url: str) -> str:
+    """Full rendered text of a page, after scripts run and lazy content loads."""
+    if not await public_url(url):
+        raise PermissionError
+    browser = await _launch()
+    context = await browser.new_context()
+    try:
+        await context.route("**/*", _guard)
+        page = await context.new_page()
+        await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        try:
+            await page.wait_for_load_state("networkidle", timeout=2500)
+        except Exception:
+            pass
+        for _ in range(4):
+            await page.mouse.wheel(0, 3000)
+            await page.wait_for_timeout(150)
+        if not await public_url(page.url):
+            raise PermissionError
+        return (await page.inner_text("body"))[:14000]
+    finally:
+        await context.close()
+
+
 class Session:
     """One page that stays open across the tool calls of a single reply."""
 
@@ -146,12 +187,13 @@ class Session:
             pass  # busy pages (games) never go idle
 
     async def _state(self) -> str:
-        text = await self.page.evaluate("() => document.body ? document.body.innerText : ''")
-        labels = await self.page.evaluate(
-            "() => [...document.querySelectorAll('button,a,input,select,[role=button]')]"
-            ".map(e => (e.innerText || e.value || e.placeholder || '').trim()).filter(t => t && t.length <= 60)")
-        return json.dumps({"url": self.page.url, "title": await self.page.title(),
-                           "text": text[:4500], "clickable": list(dict.fromkeys(labels))[:30]}, ensure_ascii=False)
+        data = await self.page.evaluate(SNAPSHOT)
+        return json.dumps({"url": self.page.url, "title": await self.page.title(), "text": data["text"][:9000],
+                           "elements": data["elements"], "images": data["images"]}, ensure_ascii=False)
+
+    async def _shot(self) -> str:
+        image = await self.page.screenshot(type="jpeg", quality=60)
+        return "data:image/jpeg;base64," + base64.b64encode(image).decode()
 
     async def _check(self) -> None:
         if not await public_url(self.page.url):
@@ -165,8 +207,10 @@ class Session:
             raise LookupError
         elif name == "browser_screenshot":
             await self._check()
-            image = await self.page.screenshot(type="jpeg", quality=55)
-            return "Screenshot attached (800x600).", "data:image/jpeg;base64," + base64.b64encode(image).decode()
+            return "Screenshot attached (800x600).", await self._shot()
+        elif name == "browser_scroll":
+            up = str(args.get("direction", "")).lower() == "up"
+            await self.page.mouse.wheel(0, -500 if up else 500)
         elif name == "browser_click":
             target = str(args.get("target", ""))[:200].strip()
             x, _, y = target.partition(",")
@@ -183,7 +227,8 @@ class Session:
             raise LookupError
         await self._settle()
         await self._check()
-        return await self._state(), None
+        # Every action comes back with a picture, so the model always sees the result.
+        return await self._state(), await self._shot()
 
     async def run(self, name: str, args: dict) -> tuple[bool, str, str | None]:
         """Returns (ok, text for the model, screenshot data URL or None)."""
