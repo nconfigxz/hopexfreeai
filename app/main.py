@@ -305,7 +305,7 @@ def create_app(
         def build():
             return parse_chat_request(
                 {
-                    "model": PUBLIC_MODEL, "messages": conversation, "stream": True, "max_tokens": 65536,
+                    "model": PUBLIC_MODEL, "messages": conversation, "stream": True, "max_tokens": 131072,
                     "tools": TOOLS, "tool_choice": "auto",
                     **({"reasoning_enabled": False} if effort == "off" else {"reasoning_effort": effort}),
                 },

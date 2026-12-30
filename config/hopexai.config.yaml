@@ -1,8 +1,8 @@
 schema_version: 1
 
 defaults:
-  default_max_output_tokens: 8192
-  max_output_tokens_limit: 65536
+  default_max_output_tokens: 16384
+  max_output_tokens_limit: 131072
   free_only: false
   retry_ambiguous_failures: false
 
@@ -44,7 +44,7 @@ providers:
           - id: void-v1-flash
             enabled: true
             pricing: free
-            context_window: 262144
+            context_window: 1048576
             capabilities:
               chat: true
               streaming: true

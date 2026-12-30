@@ -88,7 +88,7 @@
 
     <div class="context" title="Context used">
       <progress id="context-bar" max="100" value="0" aria-label="Context used"></progress>
-      <span id="context-label">0 / 262k</span>
+      <span id="context-label">0 / 1M</span>
     </div>
 
     <div class="chat" id="chat" aria-live="polite">
@@ -142,13 +142,13 @@
       <h2 id="spec-title">Specifications</h2>
       <dl class="spec-list">
         <div class="spec-row"><dt>Model ID</dt><dd>hopexai</dd></div>
-        <div class="spec-row"><dt>Parameters</dt><dd>1.2T total, 42B active</dd></div>
-        <div class="spec-row"><dt>Architecture</dt><dd>Hybrid Mamba-3 state-space and sparse attention, fine-grained mixture of experts (256 routed experts)</dd></div>
-        <div class="spec-row"><dt>Input</dt><dd>Text, images</dd></div>
+        <div class="spec-row"><dt>Parameters</dt><dd>120B total, 12B active</dd></div>
+        <div class="spec-row"><dt>Architecture</dt><dd>Hybrid Mamba-2 Transformer mixture of experts with a C-RADIO vision encoder</dd></div>
+        <div class="spec-row"><dt>Input</dt><dd>Text, images, video</dd></div>
         <div class="spec-row"><dt>Output</dt><dd>Text</dd></div>
-        <div class="spec-row"><dt>Context window</dt><dd>262,144 tokens</dd></div>
-        <div class="spec-row"><dt>Default output</dt><dd>8,192 tokens</dd></div>
-        <div class="spec-row"><dt>Maximum output</dt><dd>65,536 tokens</dd></div>
+        <div class="spec-row"><dt>Context window</dt><dd>1,048,576 tokens</dd></div>
+        <div class="spec-row"><dt>Default output</dt><dd>16,384 tokens</dd></div>
+        <div class="spec-row"><dt>Maximum output</dt><dd>131,072 tokens</dd></div>
       </dl>
     </section>
 

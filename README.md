@@ -26,9 +26,9 @@ Live site: https://hopexfreeai.vercel.app
 
 ### Vision and long context
 
-- Image inputs are supported end to end and passed through to the model.
-- Context window is 262,144 tokens, enforced before dispatch with a clear error instead of silent truncation.
-- Output tokens default to 8192 and can be raised to a 65536 maximum per request.
+- Image inputs are supported end to end, and video content parts pass through to the model.
+- Context window is 1,048,576 tokens, enforced before dispatch with a clear error instead of silent truncation.
+- Output tokens default to 16,384 and can be raised to a 131,072 maximum per request.
 
 ### Built for production gateways
 
