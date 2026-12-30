@@ -381,7 +381,8 @@
   function updateContext(messages = history) {
     const percent = Math.min(100, Math.ceil((estimate(messages) / contextLimit) * 100));
     contextBar.value = percent;
-    contextLabel.textContent = `${percent}%`;
+    const short = (count) => (count < 1000 ? String(count) : `${Number((count / 1000).toFixed(1))}k`);
+    contextLabel.textContent = `${short(estimate(messages))} / ${short(contextLimit)}`;
   }
 
   const scrollDown = () => { chat.scrollTop = chat.scrollHeight; };
