@@ -60,7 +60,7 @@ async def test_home_key_generation_and_public_model_listing(tmp_path):
         assert models.status_code == 200
         assert models.json() == {
             "object": "list",
-            "data": [{"id": "hopexai", "object": "model", "owned_by": "hopexai"}],
+            "data": [{"id": "hopexai", "object": "model", "owned_by": "hopexai", "reasoning_effort_levels": ["none", "low", "high"]}],
         }
         async with env["app"].state.sessions() as session:
             record = await session.scalar(select(APIKeyRecord).where(APIKeyRecord.id == issued["id"]))

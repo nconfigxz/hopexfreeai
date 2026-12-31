@@ -489,7 +489,7 @@ def create_app(
         return JSONResponse({
             "object": "list",
             "data": [{"id": PUBLIC_MODEL, "object": "model", "owned_by": "hopexai",
-                      "reasoning_effort_levels": ["low", "medium", "high", "xhigh", "max"]}],
+                      "reasoning_effort_levels": ["none", "low", "high"]}],
         }, headers={"Cache-Control": "no-store"})
 
     @application.post("/v1/chat/completions")
