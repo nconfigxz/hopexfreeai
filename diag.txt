@@ -1,8 +1,2 @@
-image only PNG (64, 64) -> 503 {"error":{"message":"Content safety screening is temporarily unavailable.","type":"server_error","code":"safety_check_unavailable"}}
-image only PNG (512, 512) -> 503 {"error":{"message":"Content safety screening is temporarily unavailable.","type":"server_error","code":"safety_check_unavailable"}}
-image only PNG (1280, 720) -> 503 {"error":{"message":"Content safety screening is temporarily unavailable.","type":"server_error","code":"safety_check_unavailable"}}
-image only JPEG (64, 64) -> 503 {"error":{"message":"Content safety screening is temporarily unavailable.","type":"server_error","code":"safety_check_unavailable"}}
-image only JPEG (512, 512) -> 503 {"error":{"message":"Content safety screening is temporarily unavailable.","type":"server_error","code":"safety_check_unavailable"}}
-image only JPEG (1280, 720) -> 503 {"error":{"message":"Content safety screening is temporarily unavailable.","type":"server_error","code":"safety_check_unavailable"}}
-tool history without image -> 200 {"id":"chatcmpl-7358f2c2-8614-4bbc-9c0c-d3d9f2ecb0d7","object":"chat.completion","created":1798698914,"model":"Void V1 Flash","choices":[{"index":0,"message":{"role":"assistant","content":"I've taken a screenshot. However, I'm not able to display images directly in this chat interface. If you'd like to view it, you may need to check your device's screenshot folder or downloads directory. Let me kn
-tool history then image -> 503 {"error":{"message":"Content safety screening is temporarily unavailable.","type":"server_error","code":"safety_check_unavailable"}}
+error None
+answer I could not view the screenshot. The page at https://example.com is titled "Example Domain" and contains the standard placeholder text used for illustrative examples.
