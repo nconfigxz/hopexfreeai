@@ -1,26 +1,31 @@
-# Chat progress/final-answer visual fix
+# HopeXAI `/test` trace and context UX
 
-## Outcome
-On `/test`, the Working trace is open before generated text arrives. Each streamed segment stays in a live note inside that trace until a later tool step confirms it is commentary or the stream ends. Confirmed commentary remains in the trace; the provisional note is removed when the segment is the final answer, which is then rendered as the assistant response. The server stream and conversation-history format are unchanged; this is a client-side presentation fix.
+## Prior fix outcome
+On `/test`, the Working trace opens before generated text arrives. Streamed segments remain in a live note in that trace until a later tool step confirms commentary or the stream ends. Commentary stays in the trace; the provisional note is removed when it is the final answer, which is rendered as the assistant response. Server stream semantics and conversation-history format remain unchanged.
+
+## Current follow-up
+The visible `Writing answer` / `Wrote answer` phase is removed from the Working trace. The client still receives writing events for stream classification, but no longer adds them to the displayed step list.
+
+The actual context meter and `compact()` path were exercised in a browser simulation. A test-only oversized user turn fills the existing 1M-token meter, the real client reaches its normal compaction trigger, shows `Compacting`, requests a summary through the `/api/test` stub, then shows `Compacted` and resets the meter. The server and production context threshold were not modified.
 
 ## Files changed
 - `app/static/site.js`
 - `FIX_CONTEXT.md` (this context note)
-- `hopexfreeai-fix-demo.mp4` is a local recording of the repository UI, generated after the code push and not committed to GitHub.
+- `hopexfreeai-context-compaction-demo.mp4` is a local post-push recording of the repository UI, not committed to GitHub.
 
 ## Key code landmarks
-- `app/static/site.js:686-761`: `createWork()` opens the trace; `comment()` updates one provisional note; `commitComment()` preserves commentary on tool handoff; `clearComment()` removes a final-answer preview.
-- `app/static/site.js:889-905`: `send()` creates an empty response node and the typewriter renders only the answer segment after stream completion.
-- `app/static/site.js:907-947`: abort retains partial work, streamed text updates the open trace, non-writing running steps commit commentary, and a completed segment is promoted to the visible answer. `full(answer)` preserves commentary plus final text for context/history.
-
-## Decision
-Do not infer from the `writing` step alone whether text is commentary, because server streams can emit text before a later tool call. Keep the live segment in the open trace until the next tool step or the end of the stream resolves that ambiguity. Only a completed final segment is rendered as the assistant response.
+- `app/static/site.js:648-683`: tool step labels and step-title formatting. There is no visible title mapping for `writing`.
+- `app/static/site.js:686-761`: `createWork()` opens the trace; provisional commentary is updated, committed, or removed independently.
+- `app/static/site.js:919-936`: the client preserves writing-step event logic but skips adding `writing` steps to the Work list.
+- `app/static/site.js:803-829`: the real `compact()` function adds the `Compacting` divider, requests a summary, replaces history, updates the bar, and changes the divider to `Compacted`.
+- `app/static/site.js:439-455`: actual history estimate and 1M-token context meter.
 
 ## Validation
-- `node --check app/static/site.js`, `python -m compileall -q app migrations tests`, `python -m py_compile capture_real_ui.py`, and `git diff --check`: passed.
-- Playwright drove the actual repository `/test` page in Chromium with only `/api/test` stubbed. Both ordered SSE cases passed: commentary appears in the open trace while the response bubble is empty, remains there after tool handoff, and only final text appears in the assistant response; the no-tool case removes the provisional trace note and displays only its final answer.
-- After the code push, the refreshed video used repository HTML, CSS, and JavaScript with only `/api/test` stubbed. `ffprobe`: H.264, 800×600, 16 fps, 8.0 seconds, silent, 31,254 bytes. Reviewed the 1.4-second active frame (open Working trace, commentary there, empty answer) and 5.5-second completed frame (trace collapsed, final answer only).
-- `make test` was not run because `pytest` is unavailable in this environment.
+- Previous `/test` regression tests passed for tool and no-tool streams; only final answer text appears in the response.
+- `node --check app/static/site.js`, `python3 -m py_compile simulate_context_compaction.py`, and `git diff --check`: passed.
+- Playwright drove repository HTML, CSS, and JavaScript. The only stub was `/api/test`; browser assertions verified the meter reaches 100%, the existing compaction flow starts and finishes, the meter resets, and neither writing-step label appears in the trace.
+- Post-push recording and frame review to be added after generating `hopexfreeai-context-compaction-demo.mp4`.
+- `make test` remains unrun because `pytest` is unavailable in this environment.
 
 ## Open issues
-The Python pytest suite remains unverified because `pytest` is not installed. No backend or test-suite code was changed.
+The Python pytest suite remains unverified because `pytest` is not installed. No server stream or production compaction behavior was changed.

@@ -654,7 +654,6 @@
     browser_press: { running: 'Pressing keys', done: 'Pressed keys' },
     browser_type: { running: 'Typing', done: 'Typed text' },
     reading: { running: 'Reading results', done: 'Read results' },
-    writing: { running: 'Writing answer', done: 'Wrote answer' },
     web_search: { running: 'Searching the web', done: 'Searched the web' },
     web_fetch: { running: 'Reading page', done: 'Read a page' },
     web_extract: { running: 'Extracting details', done: 'Extracted details' },
@@ -932,7 +931,7 @@
           answer = '';
           shown = '';
         }
-        work.step(step);
+        if (step.name !== 'writing') work.step(step);
       });
       finalizing = true;
       work?.clearComment();
