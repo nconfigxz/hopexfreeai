@@ -646,6 +646,13 @@
   });
 
   const toolTitles = {
+    file_list: { running: 'Checking attached files', done: 'Checked attached files' },
+    file_read: { running: 'Reading full file', done: 'Read full file' },
+    file_read_lines: { running: 'Reading file lines', done: 'Read file lines' },
+    file_search: { running: 'Searching file', done: 'Searched file' },
+    zip_list: { running: 'Listing ZIP contents', done: 'Listed ZIP contents' },
+    zip_read: { running: 'Extracting ZIP file', done: 'Extracted ZIP file' },
+    extract_zip: { running: 'Extracting ZIP file', done: 'Extracted ZIP file' },
     deep_search: { running: 'Researching', done: 'Researched in depth' },
     browser_open: { running: 'Opening page', done: 'Opened page' },
     browser_screenshot: { running: 'Reading a shot', done: 'Read a shot' },
@@ -766,7 +773,7 @@
     let next = null;
     const response = await fetch('/api/test', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(window.hopeWorkspace?.headers?.() || {}) },
       body: JSON.stringify({ messages, effort, resume, page }),
       credentials: 'same-origin',
       signal: controller?.signal,

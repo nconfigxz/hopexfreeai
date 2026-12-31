@@ -6,5 +6,12 @@
       "memory": 2048,
       "includeFiles": "{app/static/**,config/hopexai.config.yaml}"
     }
+  },
+  "schedules": {
+    "workspace-cleanup": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/cron/sweep-workspaces",
+      "requestMethod": "GET"
+    }
   }
 }

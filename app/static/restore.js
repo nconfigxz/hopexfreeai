@@ -7,6 +7,7 @@
   new MutationObserver(() => {
     if (!message.value.includes(MARK)) return;
     const [text, attached] = message.value.split(MARK);
+    if (/^\u2063file:[A-Za-z0-9_-]{16,64}\|/m.test(attached)) return;
     const transfer = new DataTransfer();
     for (const block of attached.split(/\n\n(?=\u2063file: )/)) {
       const match = block.match(/^\u2063file: (.+)\n````\n([\s\S]*)\n````$/);

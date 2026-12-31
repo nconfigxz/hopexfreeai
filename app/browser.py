@@ -122,29 +122,49 @@ async def warm() -> None:
         pass  # the first real browser call reports the problem
 
 
-# Visible controls (including clickable divs and canvases) as "label @ x,y", plus image descriptions.
+# Rendered page text and visual metadata complement the attached screenshot.
 SNAPSHOT = """() => {
+  const clean = (value, limit = 180) => String(value || '').replace(/\\s+/g, ' ').trim().slice(0, limit);
+  const text = (document.body?.innerText || '').slice(0, 30000);
+  const headings = [...document.querySelectorAll('h1,h2,h3,h4,[role=heading]')]
+    .map((e) => clean(e.innerText || e.getAttribute('aria-label'), 240)).filter(Boolean).slice(0, 100);
+  const tables = [...document.querySelectorAll('table')].slice(0, 20).map((table) =>
+    [...table.rows].slice(0, 60).map((row) =>
+      [...row.cells].map((cell) => clean(cell.innerText, 180)).join(' | ')
+    ).filter(Boolean).join('\\n')
+  ).filter(Boolean);
   const elements = [];
-  for (const e of document.querySelectorAll('body *')) {
-    if (elements.length >= 60) break;
-    const control = e.matches('button,a,input,select,textarea,canvas,summary,[role=button],[onclick]')
-      || (getComputedStyle(e).cursor === 'pointer' && getComputedStyle(e.parentElement).cursor !== 'pointer');
+  for (const e of document.querySelectorAll('button,a,input,select,textarea,canvas,summary,[role=button],[role=slider],[onclick],[contenteditable=true]')) {
+    if (elements.length >= 120) break;
     const r = e.getBoundingClientRect();
-    if (!control || !r.width || !r.height || r.bottom < 0 || r.top > innerHeight) continue;
-    const label = (e.innerText || e.value || e.placeholder || e.getAttribute('aria-label') || e.title || e.tagName).trim().slice(0, 60);
-    elements.push(`${label} @ ${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)}`);
+    if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+    const label = clean(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.value || e.tagName, 120);
+    const value = clean(e.value || e.getAttribute('aria-valuenow') || '', 80);
+    const detail = value && value !== label ? ` = ${value}` : '';
+    elements.push(`${label}${detail} @ ${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)}`);
   }
-  const images = [...document.images].map((i) => i.alt || i.src.split('/').pop().slice(0, 60)).filter(Boolean).slice(0, 30);
-  return { text: document.body.innerText, elements, images };
+  const images = [...document.images].slice(0, 80).map((i) => ({
+    alt: clean(i.alt, 240), title: clean(i.title, 120),
+    file: clean((i.currentSrc || i.src || '').split('/').pop().split('?')[0], 120),
+    width: i.naturalWidth || Math.round(i.getBoundingClientRect().width),
+    height: i.naturalHeight || Math.round(i.getBoundingClientRect().height),
+    loaded: Boolean(i.complete && i.naturalWidth),
+  }));
+  const visuals = [...document.querySelectorAll('svg,canvas')].slice(0, 40).map((e) => ({
+    type: e.tagName.toLowerCase(),
+    label: clean(e.getAttribute('aria-label') || e.getAttribute('title') || e.querySelector('title')?.textContent, 180),
+    width: Math.round(e.getBoundingClientRect().width), height: Math.round(e.getBoundingClientRect().height),
+  }));
+  return { text, headings, tables, elements, images, visuals };
 }"""
 
 
 async def read(url: str) -> str:
-    """Full rendered text of a page, after scripts run and lazy content loads."""
+    """Read rendered text, headings, tables and image metadata after scripts and lazy loading."""
     if not await public_url(url):
         raise PermissionError
     browser = await _launch()
-    context = await browser.new_context()
+    context = await browser.new_context(viewport={"width": 1280, "height": 900})
     try:
         await context.route("**/*", _guard)
         page = await context.new_page()
@@ -153,12 +173,56 @@ async def read(url: str) -> str:
             await page.wait_for_load_state("networkidle", timeout=2500)
         except Exception:
             pass
-        for _ in range(4):
-            await page.mouse.wheel(0, 3000)
-            await page.wait_for_timeout(150)
+        snapshots = []
+        previous_height = 0
+        settled_at_bottom = 0
+        for _ in range(12):
+            snapshot = await page.evaluate(SNAPSHOT)
+            current_text = snapshot.get("text", "")
+            if current_text:
+                snapshots.append(snapshot)
+            height = await page.evaluate("document.documentElement.scrollHeight")
+            at_bottom = await page.evaluate("window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2")
+            if at_bottom and height == previous_height:
+                settled_at_bottom += 1
+                if settled_at_bottom >= 2:
+                    break
+            else:
+                settled_at_bottom = 0
+            previous_height = height
+            await page.evaluate("window.scrollBy(0, Math.max(innerHeight * 0.8, 500))")
+            await page.wait_for_timeout(200)
         if not await public_url(page.url):
             raise PermissionError
-        return (await page.inner_text("body"))[:14000]
+        final = await page.evaluate(SNAPSHOT)
+        if not snapshots or snapshots[-1].get("text") != final.get("text"):
+            snapshots.append(final)
+        collected = {key: [] for key in ("headings", "tables", "elements", "images", "visuals")}
+        limits = {"headings": 100, "tables": 40, "elements": 240, "images": 160, "visuals": 80}
+        seen = {key: set() for key in collected}
+        text_chunks = []
+        for item in snapshots:
+            value = item.get("text", "")
+            if value and not text_chunks:
+                text_chunks.append(value)
+            elif value and value.startswith(text_chunks[-1]):
+                text_chunks[-1] = value
+            elif value and not text_chunks[-1].startswith(value):
+                text_chunks.append(value)
+            for key in collected:
+                for entry in item.get(key, []):
+                    if len(collected[key]) >= limits[key]:
+                        break
+                    serialized = json.dumps(entry, ensure_ascii=False, sort_keys=True)
+                    if serialized not in seen[key]:
+                        seen[key].add(serialized)
+                        collected[key].append(entry)
+        result = {
+            "url": page.url, "title": await page.title(),
+            "text": "\n\n[Scrolled page content]\n\n".join(text_chunks)[:30000],
+            **collected,
+        }
+        return json.dumps(result, ensure_ascii=False)
     finally:
         await context.close()
 
@@ -175,7 +239,7 @@ class Session:
             raise PermissionError
         if self.page is None:
             browser = await _launch()
-            self.context = await browser.new_context(viewport={"width": 800, "height": 600})
+            self.context = await browser.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=1)
             await self.context.route("**/*", _guard)
             self.page = await self.context.new_page()
         await self.page.goto(url, wait_until="domcontentloaded", timeout=20000)
@@ -188,11 +252,13 @@ class Session:
 
     async def _state(self) -> str:
         data = await self.page.evaluate(SNAPSHOT)
-        return json.dumps({"url": self.page.url, "title": await self.page.title(), "text": data["text"][:9000],
-                           "elements": data["elements"], "images": data["images"]}, ensure_ascii=False)
+        return json.dumps({"url": self.page.url, "title": await self.page.title(),
+                           "text": data["text"][:18000], "headings": data["headings"],
+                           "tables": data["tables"], "elements": data["elements"],
+                           "images": data["images"], "visuals": data["visuals"]}, ensure_ascii=False)
 
     async def _shot(self) -> str:
-        image = await self.page.screenshot(type="jpeg", quality=60)
+        image = await self.page.screenshot(type="jpeg", quality=85)
         return "data:image/jpeg;base64," + base64.b64encode(image).decode()
 
     async def _check(self) -> None:
@@ -207,7 +273,9 @@ class Session:
             raise LookupError
         elif name == "browser_screenshot":
             await self._check()
-            return "Screenshot attached (800x600).", await self._shot()
+            await self._settle()
+            state = await self._state()
+            return f"Current page snapshot with screenshot attached: {state}", await self._shot()
         elif name == "browser_scroll":
             up = str(args.get("direction", "")).lower() == "up"
             await self.page.mouse.wheel(0, -500 if up else 500)
@@ -223,6 +291,15 @@ class Session:
                 await self.page.keyboard.press(key, delay=80)
         elif name == "browser_type":
             await self.page.keyboard.type(str(args.get("text", ""))[:500])
+        elif name == "browser_zoom":
+            raw_level = str(args.get("level", "150"))[:16].strip().removesuffix("%").strip()
+            try:
+                level = float(raw_level)
+            except ValueError as exc:
+                raise ValueError("Zoom level must be a percentage from 80 to 250.") from exc
+            if not 80 <= level <= 250:
+                raise ValueError("Zoom level must be a percentage from 80 to 250.")
+            await self.page.evaluate("(value) => { document.documentElement.style.zoom = `${value}%`; }", level)
         else:
             raise LookupError
         await self._settle()

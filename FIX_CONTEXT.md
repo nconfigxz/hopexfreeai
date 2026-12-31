@@ -45,3 +45,56 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 - Live-model summary and follow-up quality is not evaluated by the deterministic recording; the real client request path and history compaction are exercised.
 - The Off-mode browser test uses a deterministic `/api/test` stub. The route's `reasoning_enabled: false` mapping and canonical parser were verified, but no live upstream model call was made.
 - The Python pytest suite remains unverified because `pytest` is unavailable. No server stream format or production context threshold was changed.
+## Browser vision and attachment tools (2026-12-31)
+
+### Outcome
+- Browser snapshots now expose headings, tables, controls, images and canvas/SVG metadata; `browser_read` samples scroll positions, screenshots use a larger/sharper viewport, and `browser_zoom` can magnify labels and small numbers. The model prompt explicitly directs visual-page work to screenshots and zoom.
+- Document uploads are sent as raw bytes to same-origin `/api/files`, then the prompt contains only opaque `file_id|filename` references. The model can call `file_list`, full `file_read`, inclusive `file_read_lines`, `file_search`, `zip_list`, `zip_read`, or the explicit `extract_zip` member-extraction tool; full text reads do not impose the previous 300,000-character cap. Each call is surfaced as a distinct Work-step title. Media uploads remain in the existing inline image/video path.
+- Uploads have a 1-hour in-memory TTL and a 100 MB process-wide cache cap. The endpoint caps uploads at 4 MB on Vercel (body/runtime limit) or up to 20 MB on self-hosted installs; the browser accepts up to 20 MB and presents the server rejection message where applicable.
+
+### Files and landmarks
+- `app/browser.py`: high-resolution screenshots, enriched snapshots, scroll sampling, zoom action.
+- `app/main.py`: same-origin raw upload/delete endpoints, `FileStore` integration, authorized file IDs derived only from references in current chat messages, and on-demand tool dispatch.
+- `app/file_store.py`: expiring process-local storage and aggregate byte cap.
+- `app/file_tools.py`: full reads, line-range reads, literal search, PDF/Office extraction, ZIP listing and member extraction; Office/archive expansion has safety bounds.
+- `app/tools.py`: model tool schemas and dispatch; `app/static/files.js` uses opaque metadata references rather than browser-side extraction; `app/static/restore.js` preserves references on failed sends; `app/static/site.js` labels file operations as separate steps.
+- `requirements.txt` and `pyproject.toml`: declare `pypdf` for PDF text extraction.
+- `tests/test_browser_vision.py` and `tests/test_file_tools.py`: focused regression coverage.
+
+### Validation and evidence
+- `python3 -m unittest tests.test_file_tools tests.test_browser_vision -v`: all 9 tests passed after installing `httpx==0.28.1` in the sandbox.
+- `python3 -m py_compile app/main.py app/tools.py app/file_store.py app/file_tools.py app/browser.py`, `node --check app/static/files.js`, `node --check app/static/site.js`, `node --check app/static/restore.js`, and `git diff --check`: passed.
+- Importing `app.main` for live endpoint testing remains blocked in this sandbox because PyYAML (and possibly other declared app dependencies) is not installed. Pytest is unavailable. No live model, browser, or deployment test was run for the complete upload-to-tool path.
+
+### Open deployment limitation
+- Vercel uses ephemeral, per-function-instance memory. Upload and chat are separate HTTP requests, so they may land on different instances and the in-memory file ID may be unavailable to the chat tool. This implementation works reliably on a single persistent app process, but Vercel requires shared durable object storage (not present/configured in this repository) for guaranteed attachment reads across serverless instances. The endpoint returns an explicit unavailable/expired result rather than exposing another attachment when the ID cannot be resolved.
+- Scanned PDFs do not receive OCR; PDF support extracts selectable text. `pypdf` is included, but PDF/OCR behavior was not separately exercised here.
+
+## Private temporary workspaces and Files panel (2026-12-31)
+
+### Research decision
+- Official Vercel docs list Blob Hobby allowances as 1 GB-month storage, 10,000 simple operations, 2,000 advanced operations and 10 GB transfer. Hobby Sandbox includes 5 active CPU-hours/month, 420 GB-hours memory, 5,000 creations, 20 GB transfer, 10 concurrent VMs and 45-minute session limits; it is compute, not object storage. Do not create one Linux microVM per ordinary chat visitor. Use a logical per-browser workspace backed by a **private** Vercel Blob store in serverless deployment, with a local in-memory equivalent for self-hosting/tests.
+- Private Blob requires per-request authorization. The browser generates a cryptographically random workspace capability; backend hashes it to a private object prefix and also checks attachment IDs against references in the current chat. Vercel's private Blob Python SDK uses project OIDC when connected. See `VERCEL_TEMP_WORKSPACE_RESEARCH.md` for sourced details and official links.
+- Vercel production must have a private Blob store connected to this project (providing `BLOB_STORE_ID` and OIDC); that external dashboard setup has not been performed or verified from this code environment. Without it, Blob operations fail rather than falling back to an unreliable per-instance cache.
+
+### Implementation
+- `app/workspace_store.py`: private Blob objects scoped under SHA-256(workspace capability); metadata-only listing; on-demand private object download only after a model file tool is called; activity marker and opportunistic 30-minute idle cleanup; explicit workspace deletion.
+- `app/main.py`: Vercel selects BlobWorkspaceStore; local mode uses a 30-minute FileStore. Upload/list/delete/workspace cleanup and `/api/test` require same-origin requests and the workspace capability; file tools receive workspace scope.
+- `app/file_store.py` and `app/file_tools.py`: enforce per-workspace reads, listing and deletion and rolling idle expiry for local cache.
+- `app/static/files.js`, `site.js`, `site.css`, `index.html`: create a new random workspace per page load, send its capability with upload/chat requests, attempt deletion on `pagehide`, and display the animated Files drawer/tree with the exact requested empty-state text. Opening the drawer lists metadata only. Existing document references remain in the chat, but actual bytes are not sent into the model prompt; file content is fetched only by the explicit file tools.
+- `requirements.txt` and `pyproject.toml`: add Vercel Blob Python SDK >=0.5.0.
+- `tests/test_file_tools.py`: isolation/wipe coverage.
+
+### Lifecycle caveats and validation
+- A browser refresh/close cleanup request is best-effort because browsers can terminate without delivering it. Every access refreshes the server-side activity lease; a workspace idle for 30 minutes is deleted when it is next accessed. There is no durable scheduled garbage collector configured, so a tab killed without `pagehide` can leave stale private Blob objects until that workspace is revisited or separately swept. For unconditional cleanup on an idle deadline, deploy a scheduled Blob sweep/retention job. Blob's documented `setTtl()` increments begin at 60 days, so that is not a 30-minute substitute.
+- Vercel's current request-body limit means this server-upload implementation remains capped around 4 MB on Vercel (the browser still reports the server's limit). Direct-to-Blob client upload is a separate SDK/token flow and is not implemented here.
+- `python3 -m unittest tests.test_file_tools tests.test_browser_vision -v`: all 10 tests passed. Python compile checks for touched server modules, Node syntax checks for `site.js`/`files.js`, and `git diff --check` passed.
+- Not verified: live private Blob SDK operations, Vercel deployment config/store binding, end-to-end browser visual animation, or real browser page-exit cleanup. No deployment credentials are configured in this repository context.
+
+### Vercel-connected deployment work (2026-12-31)
+- The authenticated Vercel integration identifies the Hobby team `osoriovincedric-1414's projects` and Git-linked project `hopexfreeai-ptkl` (`nconfigxz/hopexfreeai`). Production was on commit `d7a4920` before these changes.
+- Created private Blob store `hopexai-workspaces` in `iad1`, attached to the project. Vercel reports it available and connected, with `BLOB_READ_WRITE_TOKEN` injected into production, preview and development. Do not log or copy token values.
+- Added `BlobWorkspaceStore.sweep_expired()` to remove workspace prefixes whose newest object metadata is older than the 30-minute activity lease; added a fail-closed `/api/cron/sweep-workspaces` endpoint protected by `CRON_SECRET`, and registered a 15-minute Vercel Schedule. Hobby jitter means cleanup is approximate (typically 30–45 minutes after idle), not a strict 30-minute SLA. The secret still must be provisioned in Vercel before the schedule can authenticate.
+- Added focused tests for stale-prefix deletion and preservation of active/unrelated prefixes.
+- Deployment and live runtime verification are still pending; actual Blob upload/read/delete and cron invocation must be checked on the deployed app.
+- Remaining product gap: uploads still go through the FastAPI Function and remain capped near 4 MB on Vercel. A private-store direct-upload token flow has not been implemented or security-tested, so do not claim unbounded file uploads.

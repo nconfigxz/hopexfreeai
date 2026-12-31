@@ -517,6 +517,21 @@ h2 {
 @keyframes pulse { from { opacity: .2; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
 
 .chat-reply.md { white-space: normal; animation: none; }
+.files-launcher { flex: 0 0 auto; margin-top: -8px; padding-bottom: 8px; }
+.files-toggle { padding: 5px 0; border: 0; background: none; color: #555; font-size: 12px; font-weight: 600; cursor: pointer; }
+.files-toggle:hover { color: #111; }
+.files-toggle:focus-visible { outline: 2px solid #555; outline-offset: 3px; }
+.files-panel { flex: 0 0 auto; max-height: min(36vh, 280px); overflow: auto; margin: 0 0 10px; padding: 12px; border: 1px solid #e8e8e8; background: #fff; opacity: 0; transform: translateY(18px); transition: opacity .24s ease, transform .24s cubic-bezier(.2,.8,.2,1); }
+.files-panel[hidden] { display: none; }
+.files-panel.is-open { opacity: 1; transform: translateY(0); }
+.files-panel-heading { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid #eee; font-size: 12px; }
+.files-tree { padding-top: 6px; }
+.files-empty { margin: 14px 4px; color: #777; font-size: 12px; text-align: center; }
+.workspace-file { display: flex; align-items: center; gap: 10px; min-height: 42px; border-bottom: 1px solid #f1f1f1; font-size: 12px; animation: enter .24s ease both; }
+.workspace-file-icon { flex: 0 0 32px; padding: 5px 2px; background: #f4f4f4; color: #555; font-size: 9px; text-align: center; }
+.workspace-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-file .icon-button { padding: 5px; color: #777; }
+@media (prefers-reduced-motion: reduce) { .files-panel { transition: none; transform: none; } }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p, .md ul, .md ol, .md blockquote, .md .table, .md .code { margin: 0 0 10px; }
