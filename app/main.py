@@ -385,6 +385,13 @@ def create_app(
         )
         conversation = [{"role": "system", "content": system}, *messages]
         allowed_file_ids = attached_file_ids(messages)
+        if allowed_file_ids:
+            # Give the exact sizes up front so no tool call is needed to answer "how big is it?".
+            attached = await file_store.list(allowed_file_ids, workspace=workspace)
+            conversation[0]["content"] += "".join(
+                f" Attachment {item.file_id}: name {json.dumps(item.name)}, size {item.metadata()['size']} bytes."
+                for item in attached
+            )
         base = len(conversation)
         resume = body.get("resume") or []
         if not isinstance(resume, list) or not all(isinstance(i, dict) and i.get("role") in {"assistant", "tool", "user"} for i in resume):
