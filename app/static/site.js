@@ -625,6 +625,17 @@
         }
         setStatus(entry, status);
       },
+      // Text written before another step is commentary: it takes the place of its "writing" step.
+      comment(text) {
+        const item = document.createElement('li');
+        const note = document.createElement('div');
+        note.className = 'chat-reply work-note';
+        render(note, text);
+        item.appendChild(note);
+        const writing = [...items.values()].reverse().find((entry) => entry.name === 'writing' && entry.item.isConnected);
+        if (writing) writing.item.replaceWith(item);
+        else list.appendChild(item);
+      },
       resume() {
         root.classList.add('is-running');
         toggle.firstChild.textContent = 'Working';
@@ -763,6 +774,8 @@
     let queue = [];
     let typing = null;
     let shown = '';
+    let notes = []; // commentary already moved into the steps
+    const full = (last) => [...notes, last].filter(Boolean).join('\n\n');
     const type = () => {
       const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
       shown += queue.splice(0, Math.max(1, Math.ceil(queue.length / 6))).join('');
@@ -785,16 +798,27 @@
         if (typing === null) type();
       }, (step) => {
         work = work || createWork(replyNode);
+        if (answer && step.name !== 'writing' && step.status === 'running') {
+          work.comment(answer);
+          notes.push(answer);
+          window.clearTimeout(typing);
+          typing = null;
+          queue = [];
+          answer = '';
+          shown = '';
+          replyNode.classList.remove('md');
+          replyNode.replaceChildren();
+        }
         work.step(step);
         replyNode.classList.add('is-waiting');
       });
       while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
       if (signal.aborted) throw new Error('stopped');
-      if (!answer) throw new Error('No response. Try again.');
-      render(replyNode, answer);
+      if (!full(answer)) throw new Error('No response. Try again.');
+      if (answer) render(replyNode, answer);
       work?.finish();
       if (current !== session) return;
-      history = [...messages, { role: 'assistant', content: answer }];
+      history = [...messages, { role: 'assistant', content: full(answer) }];
       updateContext();
       // The server also caps a request at 200 messages.
       if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) await compact();
@@ -803,7 +827,7 @@
       if (current !== session) return;
       updateContext();
       if (signal.aborted) {
-        if (shown) history = [...messages, { role: 'assistant', content: shown }];
+        if (full(shown)) history = [...messages, { role: 'assistant', content: full(shown) }];
         else replyNode.textContent = 'Stopped.';
         updateContext();
         return;
