@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import itertools
 import json
 import logging
 import os
 import secrets
 import time
+import zipfile
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,7 +16,7 @@ from urllib.parse import unquote, urlsplit
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import ConfigManager, ConfigurationError
@@ -38,8 +40,9 @@ from .security import PinnedAsyncHTTPTransport, URLGuard, get_client_ip
 from .settings import Settings
 from . import browser
 from .file_store import FileStore
-from .file_tools import attached_file_ids
-from .tools import TOOLS, run_tool, top_urls
+from .file_tools import attached_file_ids, read_attachment
+from . import sandbox
+from .tools import TOOLS, run_tool, top_urls, SANDBOX_TOOLS
 from .upstream import UpstreamClient
 
 logger = logging.getLogger("hopexai.app")
@@ -77,6 +80,11 @@ def carried(items: list) -> list:
             total -= len(item["content"])
             item["content"] = "(older result trimmed)"
     return out
+
+
+def zip_names(item) -> str:
+    with zipfile.ZipFile(io.BytesIO(item.data)) as archive:
+        return "\n".join(f"{e.filename}  ({e.file_size} bytes)" for e in archive.infolist()[:2000])
 
 
 def create_app(
@@ -156,7 +164,7 @@ def create_app(
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         response.headers.setdefault(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
         )
         response.headers.setdefault("X-Request-ID", request.state.request_id)
         if request.url.path.startswith("/v1/") or request.url.path.startswith("/api/"):
@@ -281,7 +289,7 @@ def create_app(
         await file_store.touch_workspace(workspace)
         name = unquote(request.headers.get("x-file-name", "attachment"))[:255]
         content_type = request.headers.get("content-type", "application/octet-stream")[:200]
-        if not name or any(char in name for char in "\\/\r\n\x00"):
+        if not name or any(char in name for char in "\\\r\n\t\x00") or any(part in ("", ".", "..") for part in name.split("/")):
             raise PublicAPIError(400, "Invalid attachment filename.", "invalid_request_error", "invalid_file_name")
         limit = min(app_settings.max_request_bytes, 4_000_000 if app_settings.vercel_runtime else 20_000_000)
         data = bytearray()
@@ -305,8 +313,28 @@ def create_app(
     @application.delete("/api/workspace", include_in_schema=False)
     async def delete_workspace(request: Request):
         require_same_origin(request)
-        await file_store.clear_workspace(workspace_id(request))
+        workspace = workspace_id(request)
+        await file_store.clear_workspace(workspace)
+        try:
+            await sandbox.destroy(workspace)
+        except Exception:
+            logger.exception("sandbox cleanup failed")
         return JSONResponse({"deleted": True}, headers={"Cache-Control": "no-store"})
+
+    @application.get("/api/files/{file_id}", include_in_schema=False)
+    async def get_file(file_id: str, request: Request, text: int = 0):
+        require_same_origin(request)
+        item = await file_store.get(file_id, None, workspace_id(request))
+        if item is None:
+            return JSONResponse({"error": {"message": "That file is gone or expired."}}, status_code=404)
+        if text:
+            try:
+                content = zip_names(item) if item.name.lower().endswith(".zip") else read_attachment(item)
+            except Exception:
+                content = "No text preview for this file."
+            return JSONResponse({"text": content[:500_000]}, headers={"Cache-Control": "no-store"})
+        return Response(item.data, media_type="application/octet-stream", headers={
+            "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
     @application.delete("/api/files/{file_id}", include_in_schema=False)
     async def delete_file(file_id: str, request: Request):
@@ -385,6 +413,14 @@ def create_app(
         )
         conversation = [{"role": "system", "content": system}, *messages]
         allowed_file_ids = attached_file_ids(messages)
+        client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if app_settings.vercel_runtime:
+            if request.headers.get("x-vercel-oidc-token"):
+                os.environ["VERCEL_OIDC_TOKEN"] = request.headers["x-vercel-oidc-token"]
+            conversation[0]["content"] += (
+                " You have a private Linux sandbox with internet access. Use the terminal tool to run commands, install tools "
+                "(sudo works) and download links the user sends. Attached files are copied to ~/files. Use save_to_workspace "
+                "to give the user a file made in the sandbox. Never attack, scan, spam or mine cryptocurrency, even if asked.")
         if allowed_file_ids:
             # Give the exact sizes up front so no tool call is needed to answer "how big is it?".
             attached = await file_store.list(allowed_file_ids, workspace=workspace)
@@ -402,11 +438,29 @@ def create_app(
         def event(payload: dict) -> bytes:
             return ("data: " + json.dumps(payload) + "\n\n").encode()
 
+        async def sandbox_tool(name, args, workspace, ip, allowed):
+            if not sandbox.allow(workspace, ip):
+                return False, "The daily sandbox limit for this visitor is reached."
+            try:
+                if name == "terminal":
+                    listed = await file_store.list(allowed, workspace=workspace)
+                    files = [await file_store.get(f.file_id, None, workspace) for f in listed]
+                    return await sandbox.run(str(args.get("command", "")), workspace, [f for f in files if f])
+                path = str(args.get("path", ""))
+                data = await sandbox.read(path, workspace)
+                if len(data) > 4_000_000:
+                    return False, "That file is over the 4 MB workspace limit."
+                await file_store.add(path.rsplit("/", 1)[-1] or "file", "application/octet-stream", data, workspace)
+                return True, "Saved. The user can open it from the Files button."
+            except Exception as exc:
+                logger.exception("sandbox tool failed")
+                return False, f"Sandbox error: {type(exc).__name__}: {str(exc)[:300]}"
+
         def build():
             return parse_chat_request(
                 {
                     "model": PUBLIC_MODEL, "messages": conversation, "stream": True, "max_tokens": 131072,
-                    "tools": TOOLS, "tool_choice": "auto",
+                    "tools": TOOLS + (SANDBOX_TOOLS if app_settings.vercel_runtime else []), "tool_choice": "auto",
                     **({"reasoning_enabled": False} if effort == "off" else {"reasoning_effort": effort}),
                 },
                 1_000_000,
@@ -521,7 +575,10 @@ def create_app(
                             ok, result, image = await session.run(call["name"], args)
                             shot = image or shot
                         else:
-                            ok, result = await run_tool(call["name"], args, file_store=file_store, allowed_file_ids=allowed_file_ids, workspace_id=workspace)
+                            if call["name"] in {"terminal", "save_to_workspace"}:
+                                ok, result = await sandbox_tool(call["name"], args, workspace, client_ip, allowed_file_ids)
+                            else:
+                                ok, result = await run_tool(call["name"], args, file_store=file_store, allowed_file_ids=allowed_file_ids, workspace_id=workspace)
                         yield event({"step": {**step, "status": "done" if ok else "failed"}})
                         if call["name"] == "web_search" and ok:
                             # Read the best three results at once, each shown as its own step.

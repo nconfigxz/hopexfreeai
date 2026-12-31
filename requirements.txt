@@ -12,3 +12,4 @@ playwright==1.61.0
 brotli==1.2.0
 pypdf>=5.0,<7.0
 vercel-blob>=0.5.0,<1.0
+vercel-sandbox

@@ -47,6 +47,12 @@ TOOLS = [
 ]
 
 
+SANDBOX_TOOLS = [
+    _tool("terminal", "Run a bash command in your private Linux sandbox (internet on, sudo available).", command="Bash command"),
+    _tool("save_to_workspace", "Copy a file from the sandbox into the user's Files.", path="File path in the sandbox"),
+]
+
+
 def top_urls(result: str, count: int = 3) -> list[str]:
     """First result URLs of a search (the JSON may be cut off)."""
     found = re.findall(r'"url":\s*"(https?://[^"\\]+)"', result)
