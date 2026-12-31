@@ -43,7 +43,8 @@ from . import browser
 from .file_store import FileStore
 from .file_tools import attached_file_ids, read_attachment
 from . import sandbox
-from .tools import TOOLS, run_tool, top_urls, SANDBOX_TOOLS
+from .tools import TOOLS, run_tool, top_urls
+from .coding_tools import CODING_NAMES, CODING_TOOLS, wants_coding
 from .upstream import UpstreamClient
 
 logger = logging.getLogger("hopexai.app")
@@ -419,9 +420,9 @@ def create_app(
             if request.headers.get("x-vercel-oidc-token"):
                 os.environ["VERCEL_OIDC_TOKEN"] = request.headers["x-vercel-oidc-token"]
             conversation[0]["content"] += (
-                " You have a private Linux sandbox with internet access. Use the terminal tool to run commands, install tools "
-                "(sudo works) and download links the user sends. Attached files are copied to ~/files. Use save_to_workspace "
-                "to give the user a file made in the sandbox. Never attack, scan, spam or mine cryptocurrency, even if asked.")
+                " You have a private Linux sandbox with internet access. For coding work use the file, search, edit, "
+                "terminal and git tools. They work in a project folder that stays in sync with the user's Files. Plan with "
+                "task_list on multi-step work, and run or test code before saying it works. Never attack, scan, spam or mine cryptocurrency, even if asked.")
         if allowed_file_ids:
             # Give the exact sizes up front so no tool call is needed to answer "how big is it?".
             attached = await file_store.list(allowed_file_ids, workspace=workspace)
@@ -439,20 +440,11 @@ def create_app(
         def event(payload: dict) -> bytes:
             return ("data: " + json.dumps(payload) + "\n\n").encode()
 
-        async def sandbox_tool(name, args, workspace, ip, allowed):
-            if not sandbox.allow(workspace, ip):
-                return False, "The daily sandbox limit for this visitor is reached."
+        async def sandbox_tool(name, args, workspace):
+            if name == "ask_user":
+                return True, "Put this question to the user in your reply and stop: " + str(args.get("question", ""))
             try:
-                if name == "terminal":
-                    listed = await file_store.list(allowed, workspace=workspace)
-                    files = [await file_store.get(f.file_id, None, workspace) for f in listed]
-                    return await sandbox.run(str(args.get("command", "")), workspace, [f for f in files if f])
-                path = str(args.get("path", ""))
-                data = await sandbox.read(path, workspace)
-                if len(data) > 4_000_000:
-                    return False, "That file is over the 4 MB workspace limit."
-                await file_store.add(path.rsplit("/", 1)[-1] or "file", "application/octet-stream", data, workspace)
-                return True, "Saved. The user can open it from the Files button."
+                return await sandbox.tool(name, args, workspace, file_store)
             except Exception as exc:
                 logger.exception("sandbox tool failed")
                 return False, f"Sandbox error: {type(exc).__name__}: {str(exc)[:300]}"
@@ -461,7 +453,7 @@ def create_app(
             return parse_chat_request(
                 {
                     "model": PUBLIC_MODEL, "messages": conversation, "stream": True, "max_tokens": 131072,
-                    "tools": TOOLS + (SANDBOX_TOOLS if app_settings.vercel_runtime else []), "tool_choice": "auto",
+                    "tools": TOOLS + (CODING_TOOLS if app_settings.vercel_runtime and wants_coding(conversation) else []), "tool_choice": "auto",
                     **({"reasoning_enabled": False} if effort == "off" else {"reasoning_effort": effort}),
                 },
                 1_000_000,
@@ -566,7 +558,7 @@ def create_app(
                             args = {}
                         if not isinstance(args, dict):
                             args = {}
-                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("text") or args.get("level") or "")[:200]}
+                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("pattern") or args.get("symbol") or args.get("message") or args.get("text") or args.get("level") or "")[:200]}
                         if call["name"] == "terminal":
                             command = str(args.get("command", ""))
                             if re.search(r"\b(pip3?|npm|pnpm|apt(-get)?|dnf|yum|uv)\s+(install|add|i)\b", command):
@@ -582,8 +574,23 @@ def create_app(
                             ok, result, image = await session.run(call["name"], args)
                             shot = image or shot
                         else:
-                            if call["name"] in {"terminal", "save_to_workspace"}:
-                                ok, result = await sandbox_tool(call["name"], args, workspace, client_ip, allowed_file_ids)
+                            if call["name"] in CODING_NAMES and app_settings.vercel_runtime:
+                                if call["name"] != "ask_user" and not sandbox.is_running(workspace):
+                                    if not sandbox.allow(workspace, client_ip):
+                                        ok, result = False, "The daily sandbox limit for this visitor is reached."
+                                    else:
+                                        boot = {"id": f"{step['id']}:boot", "name": "linux"}
+                                        yield event({"step": {**boot, "status": "running"}})
+                                        try:
+                                            await sandbox.start(workspace)
+                                            yield event({"step": {**boot, "status": "done"}})
+                                            ok, result = await sandbox_tool(call["name"], args, workspace)
+                                        except Exception as exc:
+                                            logger.exception("sandbox start failed")
+                                            yield event({"step": {**boot, "status": "failed"}})
+                                            ok, result = False, f"Linux could not start: {type(exc).__name__}: {str(exc)[:300]}"
+                                else:
+                                    ok, result = await sandbox_tool(call["name"], args, workspace)
                             else:
                                 ok, result = await run_tool(call["name"], args, file_store=file_store, allowed_file_ids=allowed_file_ids, workspace_id=workspace)
                         yield event({"step": {**step, "status": "done" if ok else "failed"}})

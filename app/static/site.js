@@ -669,7 +669,52 @@
     terminal: { running: 'Running a command', done: 'Ran a command' },
     install: { running: 'Installing tools', done: 'Installed tools' },
     download: { running: 'Downloading', done: 'Downloaded files' },
-    save_to_workspace: { running: 'Saving to Files', done: 'Saved to Files' },
+    linux: { running: 'Starting Linux', done: 'Started Linux' },
+    read_file: { running: 'Reading a file', done: 'Read a file' },
+    read_lines: { running: 'Reading lines', done: 'Read lines' },
+    read_many: { running: 'Reading files', done: 'Read files' },
+    list_dir: { running: 'Listing a folder', done: 'Listed a folder' },
+    tree: { running: 'Listing the project', done: 'Listed the project' },
+    file_info: { running: 'Checking a file', done: 'Checked a file' },
+    search_text: { running: 'Searching code', done: 'Searched code' },
+    search_regex: { running: 'Searching code', done: 'Searched code' },
+    find_files: { running: 'Finding files', done: 'Found files' },
+    find_definition: { running: 'Finding a definition', done: 'Looked up a definition' },
+    find_usages: { running: 'Finding usages', done: 'Looked up usages' },
+    create_file: { running: 'Creating a file', done: 'Created a file' },
+    append_file: { running: 'Adding to a file', done: 'Added to a file' },
+    replace_text: { running: 'Editing a file', done: 'Edited a file' },
+    replace_lines: { running: 'Editing lines', done: 'Edited lines' },
+    insert_lines: { running: 'Inserting lines', done: 'Inserted lines' },
+    delete_lines: { running: 'Deleting lines', done: 'Deleted lines' },
+    apply_patch: { running: 'Applying a patch', done: 'Applied a patch' },
+    move_path: { running: 'Moving', done: 'Moved' },
+    copy_path: { running: 'Copying', done: 'Copied' },
+    delete_path: { running: 'Deleting', done: 'Deleted' },
+    make_folder: { running: 'Creating a folder', done: 'Created a folder' },
+    zip_path: { running: 'Zipping', done: 'Zipped' },
+    unzip: { running: 'Unzipping', done: 'Unzipped' },
+    run_code: { running: 'Running code', done: 'Ran code' },
+    start_job: { running: 'Starting a job', done: 'Started a job' },
+    list_jobs: { running: 'Checking jobs', done: 'Checked jobs' },
+    job_logs: { running: 'Reading logs', done: 'Read logs' },
+    stop_job: { running: 'Stopping a job', done: 'Stopped a job' },
+    run_tests: { running: 'Running tests', done: 'Ran tests' },
+    lint: { running: 'Linting', done: 'Linted' },
+    format_code: { running: 'Formatting', done: 'Formatted' },
+    type_check: { running: 'Type checking', done: 'Type checked' },
+    git_clone: { running: 'Cloning a repository', done: 'Cloned a repository' },
+    git_status: { running: 'Checking git', done: 'Checked git status' },
+    git_diff: { running: 'Reading changes', done: 'Read changes' },
+    git_log: { running: 'Reading history', done: 'Read history' },
+    git_commit: { running: 'Committing', done: 'Committed' },
+    git_restore: { running: 'Restoring', done: 'Restored' },
+    preview_url: { running: 'Getting preview link', done: 'Got preview link' },
+    preview_check: { running: 'Checking the app', done: 'Checked the app' },
+    task_list: { running: 'Updating the plan', done: 'Updated the plan' },
+    ask_user: { running: 'Preparing a question', done: 'Asked a question' },
+    save_note: { running: 'Saving a note', done: 'Saved a note' },
+    read_notes: { running: 'Reading notes', done: 'Read notes' },
   };
 
   function formatDuration(ms) {
@@ -861,6 +906,7 @@
           answer = '';
         }
         work.step(step);
+        if (step.status === 'done') window.hopeFiles?.refresh();
       });
       work?.clearComment();
       if (!answer.trim()) throw new Error('No response. Try again.');
@@ -997,6 +1043,7 @@
           replyNode.replaceChildren();
         }
         work.step(step);
+        if (step.status === 'done') window.hopeFiles?.refresh();
       });
       finalizing = true;
       work?.clearComment();
