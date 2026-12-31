@@ -20,7 +20,7 @@ providers:
       effort_map:
         minimal: low
         low: low
-        medium: low
+        medium: medium
         xhigh: high
         max: high
         high: high

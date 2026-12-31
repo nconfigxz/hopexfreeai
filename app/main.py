@@ -488,7 +488,8 @@ def create_app(
         await authenticated_key(request)
         return JSONResponse({
             "object": "list",
-            "data": [{"id": PUBLIC_MODEL, "object": "model", "owned_by": "hopexai"}],
+            "data": [{"id": PUBLIC_MODEL, "object": "model", "owned_by": "hopexai",
+                      "reasoning_effort_levels": ["low", "medium", "high", "xhigh", "max"]}],
         }, headers={"Cache-Control": "no-store"})
 
     @application.post("/v1/chat/completions")
