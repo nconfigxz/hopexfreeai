@@ -1,0 +1,45 @@
+===== live web chat
+status 200
+data: {"step": {"id": "thinking_2", "name": "thinking", "status": "running"}}
+data: {"step": {"id": "thinking_2", "name": "thinking", "status": "done"}}
+data: {"step": {"id": "writing_2", "name": "writing", "status": "running"}}
+data: {"choices": [{"delta": {"content": "H"}}]}
+data: {"choices": [{"delta": {"content": "i! How can I help you today?"}}]}
+data: {"step": {"id": "writing_2", "name": "writing", "status": "done"}}
+data: [DONE]
+
+seconds 0.7
+===== tools + 131072 (what web chat sends)
+status 200
+data: {"id":"chatcmpl-1798698744062","object":"chat.completion.chunk","created":1798698744,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"H"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698744062","object":"chat.completion.chunk","created":1798698744,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"i! How can I help you?"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698744062","object":"chat.completion.chunk","created":1798698744,"model":"Void V1 Flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+data: [DONE]
+
+seconds 0.5
+===== tools + 16384
+status 200
+data: {"id":"chatcmpl-1798698744594","object":"chat.completion.chunk","created":1798698744,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"Hell"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698744594","object":"chat.completion.chunk","created":1798698744,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"o! How can I help you today?"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698744594","object":"chat.completion.chunk","created":1798698744,"model":"Void V1 Flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+data: [DONE]
+
+seconds 1.2
+===== no tools + 131072
+status 200
+data: {"id":"chatcmpl-1798698745737","object":"chat.completion.chunk","created":1798698745,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"Hell"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698745737","object":"chat.completion.chunk","created":1798698745,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"o! How can"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698745737","object":"chat.completion.chunk","created":1798698745,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":" I help you?"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698745737","object":"chat.completion.chunk","created":1798698745,"model":"Void V1 Flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+data: [DONE]
+
+seconds 0.5
+===== no tools + 16384
+status 200
+data: {"id":"chatcmpl-1798698746197","object":"chat.completion.chunk","created":1798698746,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"Hell"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698746197","object":"chat.completion.chunk","created":1798698746,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":"o! How can"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698746197","object":"chat.completion.chunk","created":1798698746,"model":"Void V1 Flash","choices":[{"index":0,"delta":{"content":" I help you?"},"finish_reason":null}]}
+data: {"id":"chatcmpl-1798698746197","object":"chat.completion.chunk","created":1798698746,"model":"Void V1 Flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+data: [DONE]
+
+seconds 0.4
