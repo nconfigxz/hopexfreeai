@@ -318,6 +318,33 @@ def create_app(
 
         build()  # reject bad input before the stream starts
 
+        async def model_stream():
+            # When the model refuses images (its safety check can be down), drop
+            # screenshots and carry on from page text. Attached files stay as sent.
+            def ask():
+                return router.stream(config, build(), request.state.request_id, "site-test", None)
+
+            try:
+                async for item in ask():
+                    yield item
+                return
+            except NoEligibleCandidate:
+                shots = [i for i in conversation[base:] if isinstance(i.get("content"), list)]
+                if shots:
+                    for item in shots:
+                        item["content"] = "(The screenshot could not be processed. Use the page text instead and say you could not view it.)"
+                elif any(isinstance(i.get("content"), list) and any(p.get("type") != "text" for p in i["content"])
+                         for i in conversation):
+                    raise NoEligibleCandidate(
+                        "safety_check_unavailable",
+                        "The request with your image or video failed. Image checking may be down, so try again later or send text only.",
+                        503,
+                    )
+                else:
+                    raise
+            async for item in ask():
+                yield item
+
         async def generate():
             # The model picks each tool; only answer text and step status leave the server.
             thinking_id = None
@@ -342,7 +369,7 @@ def create_app(
                     thinking_id = phase["id"]
                     writing = None
                     yield event({"step": {**phase, "status": "running"}})
-                    async for _, delta in router.stream(config, build(), request.state.request_id, "site-test", None):
+                    async for _, delta in model_stream():
                         if await request.is_disconnected():
                             return
                         if (delta.content or delta.tool_calls) and thinking_id is not None:
