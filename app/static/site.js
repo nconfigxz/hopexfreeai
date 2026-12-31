@@ -690,6 +690,7 @@
     const toggle = root.querySelector('button');
     const list = root.querySelector('ol');
     const items = new Map();
+    let activeComment = null;
     const started = Date.now();
     const open = (value) => {
       root.classList.toggle('is-open', value);
@@ -723,16 +724,23 @@
         }
         setStatus(entry, status);
       },
-      // Text written before another step is commentary: it takes the place of its "writing" step.
+      // Keep an undecided text segment in Work until the stream proves it is the final answer.
       comment(text) {
-        const item = document.createElement('li');
-        const note = document.createElement('div');
-        note.className = 'chat-reply work-note';
-        render(note, text);
-        item.appendChild(note);
-        const writing = [...items.values()].reverse().find((entry) => entry.name === 'writing' && entry.item.isConnected);
-        if (writing) writing.item.replaceWith(item);
-        else list.appendChild(item);
+        if (!activeComment) {
+          const item = document.createElement('li');
+          const note = document.createElement('div');
+          note.className = 'chat-reply work-note';
+          item.appendChild(note);
+          list.appendChild(item);
+          activeComment = { item, note };
+        }
+        render(activeComment.note, text);
+        scrollDown();
+      },
+      commitComment() { activeComment = null; },
+      clearComment() {
+        activeComment?.item.remove();
+        activeComment = null;
       },
       resume() {
         root.classList.add('is-running');
@@ -878,13 +886,14 @@
     }
     const messages = [...history, { role: 'user', content }];
 
-    const replyNode = addNode('chat-reply is-waiting', '');
+    const replyNode = addNode('chat-reply', '');
     updateContext(messages);
     let work = null;
     let answer = '';
     let queue = [];
     let typing = null;
     let shown = '';
+    let finalizing = false;
     let notes = []; // commentary already moved into the steps
     const full = (last) => [...notes, last].filter(Boolean).join('\n\n');
     const type = () => {
@@ -900,32 +909,40 @@
       window.clearTimeout(typing);
       typing = null;
       queue = [];
+      if (answer && !finalizing) {
+        work?.commitComment();
+        notes.push(answer);
+        answer = '';
+      }
     });
     try {
       await request(messages, effortNode.value, (text) => {
         answer += text;
-        replyNode.classList.remove('is-waiting');
-        queue.push(...Array.from(text));
-        if (typing === null) type();
+        work = work || createWork(replyNode);
+        work.comment(answer);
+        updateContext([...messages, { role: 'assistant', content: full(answer) }]);
       }, (step) => {
         work = work || createWork(replyNode);
         if (answer && step.name !== 'writing' && step.status === 'running') {
-          work.comment(answer);
+          work.commitComment();
           notes.push(answer);
           window.clearTimeout(typing);
           typing = null;
           queue = [];
           answer = '';
           shown = '';
-          replyNode.classList.remove('md');
-          replyNode.replaceChildren();
         }
         work.step(step);
-        replyNode.classList.add('is-waiting');
       });
+      finalizing = true;
+      work?.clearComment();
+      if (answer) {
+        queue.push(...Array.from(answer));
+        if (typing === null && queue.length) type();
+      }
       while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
       if (signal.aborted) throw new Error('stopped');
-      if (!full(answer)) throw new Error('No response. Try again.');
+      if (!answer.trim()) throw new Error('No response. Try again.');
       if (answer) render(replyNode, answer);
       work?.finish();
       if (current !== session) return;

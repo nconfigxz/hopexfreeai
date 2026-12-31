@@ -1,26 +1,26 @@
 # Chat progress/final-answer visual fix
 
 ## Outcome
-On `/test`, streamed commentary lives only in the collapsible Working trace. The answer bubble is cleared when commentary moves into the trace, and the completed bubble contains only the final answer. The underlying stream and assistant history are unchanged; this is a client-side presentation fix.
+On `/test`, the Working trace is open before generated text arrives. Each streamed segment stays in a live note inside that trace until a later tool step confirms it is commentary or the stream ends. Confirmed commentary remains in the trace; the provisional note is removed when the segment is the final answer, which is then rendered as the assistant response. The server stream and conversation-history format are unchanged; this is a client-side presentation fix.
 
 ## Files changed
 - `app/static/site.js`
 - `FIX_CONTEXT.md` (this context note)
-- `hopexfreeai-fix-demo.mp4` is a local recording of the updated repository UI, generated after the code push and not committed to GitHub.
+- `hopexfreeai-fix-demo.mp4` is a local recording of the repository UI, generated after the code push and not committed to GitHub.
 
 ## Key code landmarks
-- `app/static/site.js:888-897`: `full()` retains commentary for context/history, while the visible typing renderer displays only the current answer segment.
-- `app/static/site.js:910-923`: commentary moves to the collapsible step trace and is removed from the answer bubble at the tool-step handoff.
-- `app/static/site.js:925-932`: the completed bubble renders only the final answer; conversation history continues to preserve the full streamed content.
+- `app/static/site.js:686-761`: `createWork()` opens the trace; `comment()` updates one provisional note; `commitComment()` preserves commentary on tool handoff; `clearComment()` removes a final-answer preview.
+- `app/static/site.js:889-905`: `send()` creates an empty response node and the typewriter renders only the answer segment after stream completion.
+- `app/static/site.js:907-947`: abort retains partial work, streamed text updates the open trace, non-writing running steps commit commentary, and a completed segment is promoted to the visible answer. `full(answer)` preserves commentary plus final text for context/history.
 
 ## Decision
-Keep commentary in the collapsible step trace, so the collapsed “Worked for …” row hides it; render only the final response as the assistant message.
+Do not infer from the `writing` step alone whether text is commentary, because server streams can emit text before a later tool call. Keep the live segment in the open trace until the next tool step or the end of the stream resolves that ambiguity. Only a completed final segment is rendered as the assistant response.
 
 ## Validation
-- `node --check app/static/site.js`, `python -m compileall -q app migrations tests`, and `git diff --check`: passed.
-- Playwright drove the actual repository `/test` page in Chromium with only `/api/test` stubbed. Browser assertions passed: commentary appears in the active trace while the answer bubble is empty; after completion the collapsed trace hides commentary and the answer bubble contains only the final answer.
-- The post-push browser capture uses the repository's actual HTML, CSS and JavaScript; only the SSE response is synthetic and timed for repeatability. `ffprobe`: H.264, 800×600, 16 fps, 8.0 seconds, silent, 27,632 bytes. Reviewed active-step and final frames.
-- `make test` remains unrun because `pytest` is not installed.
+- `node --check app/static/site.js`, `python -m compileall -q app migrations tests`, `python -m py_compile capture_real_ui.py`, and `git diff --check`: passed.
+- Playwright drove the actual repository `/test` page in Chromium with only `/api/test` stubbed. Both ordered SSE cases passed: commentary appears in the open trace while the response bubble is empty, remains there after tool handoff, and only final text appears in the assistant response; the no-tool case removes the provisional trace note and displays only its final answer.
+- After pushing, the refreshed video uses repository HTML, CSS, and JavaScript with a deterministic `/api/test` stub. Verify the finished MP4 with `ffprobe` and review active/final frames.
+- `make test` was not run because `pytest` is unavailable in this environment.
 
 ## Open issues
-The Python pytest suite could not be run because `pytest` is not installed. No backend or test-suite code was changed.
+The Python pytest suite remains unverified because `pytest` is not installed. No backend or test-suite code was changed.
