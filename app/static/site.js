@@ -331,17 +331,17 @@
   const chatEmpty = byId('chat-empty');
   const imageInput = byId('image-input');
   const attachment = byId('attachment');
-  const preview = byId('attachment-preview');
   const effortNode = byId('effort');
   const contextBar = byId('context-bar');
   const contextLabel = byId('context-label');
-  const videoPreview = byId('attachment-video');
   // Base64 adds a third; the host rejects request bodies over about 4.5 MB.
   const maxVideoBytes = 3000000;
+  const maxFiles = 10;
+  const maxAttachedChars = 4100000; // all attachments share one request
   const contextLimit = 1048576; // estimated tokens per web chat
   const maxOutput = 131072; // model maximum output tokens per reply
   let history = []; // memory only, so leaving the page ends the chat
-  let image = null;
+  let files = []; // data URLs waiting to be sent
   let session = 0;
   let controller = null; // set while a reply is being generated
 
@@ -402,36 +402,51 @@
     return node;
   }
 
-  function setImage(value) {
-    image = value;
-    attachment.hidden = !value;
-    const video = Boolean(value) && value.startsWith('data:video/');
-    preview.hidden = !value || video;
-    videoPreview.hidden = !video;
-    if (value && !video) preview.src = value;
-    else preview.removeAttribute('src');
-    if (video) videoPreview.src = value;
-    else videoPreview.removeAttribute('src');
+  const isVideoUrl = (url) => url.startsWith('data:video/');
+  function thumbnail(url) {
+    const video = isVideoUrl(url);
+    const node = document.createElement(video ? 'video' : 'img');
+    node.src = url;
+    if (video) {
+      node.muted = false;
+      node.playsInline = true;
+      node.preload = 'metadata';
+    } else node.alt = 'Attached image';
+    return node;
   }
 
-  byId('attach').addEventListener('click', () => imageInput.click());
-  byId('attachment-remove').addEventListener('click', () => setImage(null));
-  imageInput.addEventListener('change', () => {
-    const file = imageInput.files[0];
-    imageInput.value = '';
-    if (!file) return;
+  function setFiles(list) {
+    files = list;
+    attachment.hidden = !files.length;
+    attachment.replaceChildren(...files.map((url, index) => {
+      const item = document.createElement('div');
+      item.className = 'attachment-item';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'icon-button';
+      remove.setAttribute('aria-label', 'Remove attachment');
+      remove.textContent = '\u00d7';
+      remove.addEventListener('click', () => setFiles(files.filter((_, i) => i !== index)));
+      item.append(thumbnail(url), remove);
+      return item;
+    }));
+  }
+
+  const readFile = (file) => new Promise((resolve, reject) => {
     const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('That file could not be read.'));
+    reader.readAsDataURL(file);
+  });
+
+  async function prepare(file) {
     if (file.type.startsWith('video/')) {
-      if (file.size > maxVideoBytes) {
-        addNode('chat-reply', 'That video is too large. The limit is 3 MB.');
-        return;
-      }
-      reader.onload = () => setImage(reader.result);
-      reader.readAsDataURL(file);
-      return;
+      if (file.size > maxVideoBytes) throw new Error('That video is too large. The limit is 3 MB.');
+      return readFile(file);
     }
-    if (!file.type.startsWith('image/')) return;
-    reader.onload = () => {
+    if (!file.type.startsWith('image/')) throw new Error('Only images and videos can be attached.');
+    const data = await readFile(file);
+    return new Promise((resolve, reject) => {
       const source = new Image();
       source.onload = () => {
         // Shrink before sending to stay within request size limits.
@@ -443,12 +458,30 @@
         context.fillStyle = '#fff';
         context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(source, 0, 0, canvas.width, canvas.height);
-        setImage(canvas.toDataURL('image/jpeg', 0.7));
+        resolve(canvas.toDataURL('image/jpeg', 0.7));
       };
-      source.onerror = () => addNode('chat-reply', 'That image format is not supported.');
-      source.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+      source.onerror = () => reject(new Error('That image format is not supported.'));
+      source.src = data;
+    });
+  }
+
+  byId('attach').addEventListener('click', () => imageInput.click());
+  imageInput.addEventListener('change', async () => {
+    const picked = Array.from(imageInput.files);
+    imageInput.value = '';
+    const current = session;
+    for (const file of picked) {
+      try {
+        const url = await prepare(file);
+        if (current !== session) return;
+        if (files.length >= maxFiles) throw new Error(`You can attach up to ${maxFiles} files.`);
+        if (files.join('').length + url.length > maxAttachedChars) throw new Error('Those attachments are too large to send together.');
+        setFiles([...files, url]);
+      } catch (error) {
+        addNode('chat-reply', error.message);
+        if (files.length >= maxFiles) break;
+      }
+    }
   });
 
   // Small Markdown renderer. All text is escaped before any tag is added.
@@ -736,31 +769,36 @@
       return;
     }
     const message = messageNode.value.trim();
-    const picture = image;
-    if (!message && !picture) return;
+    const sending = files;
+    if (!message && !sending.length) return;
     const current = session;
     setGenerating(true);
     const { signal } = controller;
     messageNode.value = '';
-    setImage(null);
+    setFiles([]);
 
-    const bubble = addNode('chat-user', message);
-    const isVideo = Boolean(picture) && picture.startsWith('data:video/');
-    if (picture) {
-      const thumb = document.createElement(isVideo ? 'video' : 'img');
-      thumb.src = picture;
-      if (isVideo) thumb.controls = true;
-      else thumb.alt = 'Attached image';
-      thumb.addEventListener(isVideo ? 'loadedmetadata' : 'load', scrollDown);
-      bubble.prepend(thumb);
+    if (sending.length) {
+      const row = document.createElement('div');
+      row.className = 'chat-attachments';
+      for (const url of sending) {
+        const thumb = thumbnail(url);
+        thumb.className = 'chat-attachment';
+        if (isVideoUrl(url)) thumb.addEventListener('click', () => (thumb.paused ? thumb.play() : thumb.pause()));
+        row.appendChild(thumb);
+      }
+      chatEmpty.hidden = true;
+      chat.appendChild(row);
+      scrollDown();
     }
-    const content = picture
-      ? [{ type: 'text', text: message || `Describe this ${isVideo ? 'video' : 'image'}.` }, isVideo
-        ? { type: 'video_url', video_url: { url: picture } }
-        : { type: 'image_url', image_url: { url: picture } }]
+    if (message) addNode('chat-user', message);
+    const content = sending.length
+      ? [{ type: 'text', text: message || `Describe ${sending.length > 1 ? 'these files' : isVideoUrl(sending[0]) ? 'this video' : 'this image'}.` },
+        ...sending.map((url) => (isVideoUrl(url)
+          ? { type: 'video_url', video_url: { url } }
+          : { type: 'image_url', image_url: { url } }))]
       : message;
-    // Only the newest attachment is resent, to keep requests small.
-    if (picture) {
+    // Only the newest attachments are resent, to keep requests small.
+    if (sending.length) {
       history = history.map((item) => (Array.isArray(item.content)
         ? { role: item.role, content: `${item.content[0].text} [earlier attachment]` }
         : item));
@@ -835,7 +873,7 @@
       replyNode.classList.remove('md');
       replyNode.textContent = error instanceof Error ? error.message : 'Something went wrong.';
       messageNode.value = message;
-      setImage(picture);
+      setFiles(sending);
     } finally {
       work?.finish(signal.aborted ? 'stopped' : 'failed');
       replyNode.classList.remove('is-waiting');
@@ -851,7 +889,7 @@
     chat.replaceChildren(chatEmpty);
     chatEmpty.hidden = false;
     messageNode.value = '';
-    setImage(null);
+    setFiles([]);
     updateContext();
   });
 })();

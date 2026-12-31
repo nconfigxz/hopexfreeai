@@ -258,7 +258,7 @@ def create_app(
             content = item.get("content")
             if isinstance(content, str):
                 return len(content) > 0
-            return item["role"] == "user" and isinstance(content, list) and 0 < len(content) <= 2 and all(
+            return item["role"] == "user" and isinstance(content, list) and 0 < len(content) <= 11 and all(
                 isinstance(part, dict) and (
                     (part.get("type") == "text" and isinstance(part.get("text"), str) and len(part["text"]) > 0)
                     or (part.get("type") == "image_url" and isinstance(part.get("image_url"), dict)
