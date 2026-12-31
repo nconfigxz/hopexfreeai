@@ -4,7 +4,7 @@ import io
 import zipfile
 import unittest
 
-from app.file_store import FileStore
+from app.file_store import FileStore, StoredFile
 from app.file_tools import attached_file_ids, run_file_tool
 from app.tools import TOOLS, run_tool
 
@@ -17,6 +17,18 @@ class AttachmentToolsTests(unittest.IsolatedAsyncioTestCase):
         ref = "\u2063file:Abcdefghijklmnop_1234567890|report.txt"
         ids = attached_file_ids([{"role": "user", "content": f"Review\n{ref}"}])
         self.assertEqual(ids, {"Abcdefghijklmnop_1234567890"})
+
+    async def test_file_list_reports_metadata_size_without_loading_blob_content(self):
+        item = StoredFile("OpaqueFileId012345", "beginning.html", "text/html", b"", 1, 999, "workspace", 243)
+
+        class MetadataOnlyStore:
+            async def list(self, allowed_ids=None, workspace="default"):
+                return [item]
+
+        ok, listing = await run_file_tool("file_list", {}, MetadataOnlyStore(), {item.file_id}, "workspace")
+        self.assertTrue(ok)
+        self.assertIn("beginning.html\ttext/html\t243 bytes", listing)
+        self.assertNotIn("0 bytes", listing)
 
     async def test_full_read_has_no_old_character_cap(self):
         data = ("line content\n" * 40_000).encode()

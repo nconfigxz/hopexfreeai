@@ -194,7 +194,7 @@ async def run_file_tool(
         if not files:
             return True, "No active file attachments were found."
         return True, "Attached files (use these IDs with file tools):\n" + "\n".join(
-            f"{item.file_id}\t{item.name}\t{item.content_type}\t{len(item.data)} bytes" for item in files
+            f"{item.file_id}\t{item.name}\t{item.content_type}\t{item.metadata()['size']} bytes" for item in files
         )
     file_id = str(args.get("file_id", ""))
     file = await store.get(file_id, allowed_ids, workspace_id)
