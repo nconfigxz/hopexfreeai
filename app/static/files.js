@@ -7,7 +7,12 @@
   const input = byId('image-input');
   const chat = byId('chat');
   const queueNode = byId('queue');
-  const workspaceId = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  // One workspace per browser, so files survive reloads and leaving the page.
+  let saved = null;
+  try { saved = localStorage.getItem('hope-workspace'); } catch { /* storage blocked */ }
+  const workspaceId = /^[0-9a-f]{64}$/.test(saved) ? saved
+    : Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem('hope-workspace', workspaceId); } catch { /* storage blocked */ }
   const workspaceHeaders = () => ({ 'X-HopeXAI-Workspace': workspaceId });
   window.hopeWorkspace = { id: workspaceId, headers: workspaceHeaders };
   const MARK = '\n\n\u2063Attached files\u2063\n';
@@ -166,7 +171,6 @@
   }).observe(queueNode, { childList: true });
   window.addEventListener('pagehide', () => {
     session += 1;
-    fetch('/api/workspace', { method: 'DELETE', headers: workspaceHeaders(), credentials: 'same-origin', keepalive: true }).catch(() => {});
     docs = [];
     status.textContent = '';
     draw();

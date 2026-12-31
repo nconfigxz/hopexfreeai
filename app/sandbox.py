@@ -95,16 +95,17 @@ async def pull(box, store, workspace: str) -> dict:
     return state
 
 
-async def push(box, store, workspace: str, state: dict) -> None:
+async def push(box, store, workspace: str, state: dict) -> list[str]:
     """Copy what the project changed back into the user's Files."""
     ok, output = await _call(box, "_sync", {"check": list(state)})
     if not ok:
-        return
+        return []
     report = json.loads(output)
     try:
         await _store_changes(box, store, workspace, state, report)
     finally:
         await box.run_command("tee", [STATE], input=json.dumps(state).encode(), capture_output=True)
+    return report["large"]
 
 
 async def _store_changes(box, store, workspace: str, state: dict, report: dict) -> None:
@@ -129,7 +130,9 @@ async def tool(name: str, args: dict, workspace: str, store) -> tuple[bool, str]
     state = await pull(box, store, workspace)
     ok, output = await _call(box, name, args)
     try:
-        await push(box, store, workspace, state)
+        large = await push(box, store, workspace, state)
+        if large:
+            output += "\n(Over 4 MB, so NOT in the user's Files: " + ", ".join(large) + ")"
     except OverflowError as exc:
         output += f"\n(Not all files were copied to Files: {exc})"
     return ok, output

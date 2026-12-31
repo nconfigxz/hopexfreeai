@@ -18,6 +18,14 @@ def walk(start="."):
             yield os.path.join(folder, name)
 
 
+def deliverables():
+    """Finished outputs sit in build folders that walk() ignores; the user still needs them."""
+    for folder, dirs, files in os.walk(ROOT):
+        dirs[:] = sorted(d for d in dirs if d not in {"node_modules", ".git", ".venv", "venv"})
+        if SKIP.intersection(rel(folder).split(os.sep)):
+            yield from (os.path.join(folder, n) for n in sorted(files) if n.endswith((".apk", ".aab", ".exe", ".pdf")))
+
+
 def rel(full):
     return os.path.relpath(full, ROOT)
 
@@ -262,12 +270,14 @@ def run(name, a):
         for gone in g("remove", []):
             if os.path.isfile(path(gone)):
                 os.remove(path(gone))
-        out = {}
-        for full in walk():
-            if os.path.getsize(full) <= 4_000_000 and len(out) < 200:
+        out, large = {}, []
+        for full in [*deliverables(), *walk()]:
+            if os.path.getsize(full) > 4_000_000:
+                large.append(rel(full))
+            elif len(out) < 200:
                 out[rel(full)] = hashlib.sha256(open(full, "rb").read()).hexdigest()
         # "gone" means truly deleted, not merely skipped as large, ignored or over the file cap.
-        return json.dumps({"files": out, "gone": [n for n in g("check", []) if not os.path.lexists(path(n))]})
+        return json.dumps({"files": out, "large": large[:20], "gone": [n for n in g("check", []) if not os.path.lexists(path(n))]})
     raise RuntimeError(f"Unknown tool {name}.")
 
 

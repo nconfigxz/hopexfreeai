@@ -12,7 +12,7 @@ from .file_store import StoredFile
 class BlobWorkspaceStore:
     """Each workspace's objects live under an unguessable, isolated private prefix."""
 
-    ttl_seconds = 1800
+    ttl_seconds = 86400
     max_total_bytes = 100_000_000
 
     @staticmethod

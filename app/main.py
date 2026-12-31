@@ -422,7 +422,14 @@ def create_app(
             conversation[0]["content"] += (
                 " You have a private Linux sandbox with internet access. For coding work use the file, search, edit, "
                 "terminal and git tools. They work in a project folder that stays in sync with the user's Files. Plan with "
-                "task_list on multi-step work, and run or test code before saying it works. Never attack, scan, spam or mine cryptocurrency, even if asked.")
+                "task_list on multi-step work, and run or test code before saying it works. Never say a command ran, a build "
+                "succeeded or a file exists unless a tool result or the file list below shows it; your earlier replies may be wrong. "
+                "Never attack, scan, spam or mine cryptocurrency, even if asked.")
+            try:
+                names = [item.name for item in await file_store.list(workspace=workspace)]
+                conversation[0]["content"] += " The user's Files right now contain exactly: " + (json.dumps(names[:200]) if names else "nothing") + "."
+            except Exception:
+                logger.exception("could not list workspace files")
         if allowed_file_ids:
             # Give the exact sizes up front so no tool call is needed to answer "how big is it?".
             attached = await file_store.list(allowed_file_ids, workspace=workspace)
