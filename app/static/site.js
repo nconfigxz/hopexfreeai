@@ -366,11 +366,75 @@
     if (event.key === 'Escape') openPanel(false);
   });
 
+  // Messages written while a reply is running wait here; "send now" steers the reply.
+  const queueNode = byId('queue');
+  let queue_ = [];
+  let steering = false;
+  const icons = {
+    'Send now': '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    'Edit': '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
+    'Delete': '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
+  };
+  const hasDraft = () => Boolean(messageNode.value.trim() || files.length);
+  function syncButton() {
+    const stop = Boolean(controller) && !hasDraft();
+    sendButton.textContent = stop ? 'Stop' : 'Send';
+    sendButton.classList.toggle('is-stop', stop);
+  }
+
+  function renderQueue() {
+    queueNode.hidden = !queue_.length;
+    queueNode.replaceChildren(...queue_.map((entry) => {
+      const row = document.createElement('div');
+      row.className = 'queue-item';
+      const label = document.createElement('span');
+      const count = entry.files.length ? `[${entry.files.length} attached] ` : '';
+      label.textContent = count + entry.message;
+      row.appendChild(label);
+      for (const [name, path] of Object.entries(icons)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'icon-button';
+        button.title = name;
+        button.setAttribute('aria-label', name);
+        button.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+        button.addEventListener('click', () => act(name, entry));
+        row.appendChild(button);
+      }
+      return row;
+    }));
+  }
+
+  function act(name, entry) {
+    queue_ = queue_.filter((item) => item !== entry);
+    if (name === 'Send now') {
+      queue_.unshift(entry);
+      if (controller) {
+        steering = true;
+        controller.abort();
+      } else sendNext();
+    } else if (name === 'Edit') {
+      // Keep any unsent draft by queueing it in turn.
+      if (hasDraft()) queue_.push({ message: messageNode.value.trim(), files });
+      messageNode.value = entry.message;
+      setFiles(entry.files);
+      messageNode.focus();
+    }
+    renderQueue();
+    syncButton();
+  }
+
+  function sendNext() {
+    const entry = queue_.shift();
+    renderQueue();
+    if (entry) send(entry.message, entry.files);
+  }
+
   function setGenerating(active) {
     controller = active ? new AbortController() : null;
-    sendButton.textContent = active ? 'Stop' : 'Send';
-    sendButton.classList.toggle('is-stop', active);
+    syncButton();
   }
+  messageNode.addEventListener('input', syncButton);
 
   function estimate(messages) {
     let total = 0;
@@ -418,6 +482,7 @@
   function setFiles(list) {
     files = list;
     attachment.hidden = !files.length;
+    syncButton();
     attachment.replaceChildren(...files.map((url, index) => {
       const item = document.createElement('div');
       item.className = 'attachment-item';
@@ -758,24 +823,32 @@
   messageNode.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
-    if (!controller) composer.requestSubmit();
+    if (!controller || hasDraft()) composer.requestSubmit();
   });
 
-  composer.addEventListener('submit', async (event) => {
+  composer.addEventListener('submit', (event) => {
     event.preventDefault();
     openPanel(false);
-    if (controller) {
+    const message = messageNode.value.trim();
+    if (controller && !hasDraft()) {
       controller.abort();
       return;
     }
-    const message = messageNode.value.trim();
+    if (!hasDraft()) return;
     const sending = files;
-    if (!message && !sending.length) return;
+    messageNode.value = '';
+    setFiles([]);
+    if (controller) {
+      queue_.push({ message, files: sending });
+      renderQueue();
+    } else send(message, sending);
+  });
+
+  async function send(message, sending) {
+    let completed = false;
     const current = session;
     setGenerating(true);
     const { signal } = controller;
-    messageNode.value = '';
-    setFiles([]);
 
     if (sending.length) {
       const row = document.createElement('div');
@@ -858,6 +931,7 @@
       if (current !== session) return;
       history = [...messages, { role: 'assistant', content: full(answer) }];
       updateContext();
+      completed = true;
       // The server also caps a request at 200 messages.
       if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) await compact();
     } catch (error) {
@@ -865,6 +939,13 @@
       if (current !== session) return;
       updateContext();
       if (signal.aborted) {
+        if (steering) {
+          // Keep the interrupted turn so the next message can redirect it.
+          history = [...messages, { role: 'assistant', content: full(shown) || '(interrupted)' }];
+          if (!shown) replyNode.remove();
+          updateContext();
+          return;
+        }
         if (full(shown)) history = [...messages, { role: 'assistant', content: full(shown) }];
         else replyNode.textContent = 'Stopped.';
         updateContext();
@@ -872,14 +953,21 @@
       }
       replyNode.classList.remove('md');
       replyNode.textContent = error instanceof Error ? error.message : 'Something went wrong.';
-      messageNode.value = message;
-      setFiles(sending);
+      if (!hasDraft()) {
+        messageNode.value = message;
+        setFiles(sending);
+      }
     } finally {
       work?.finish(signal.aborted ? 'stopped' : 'failed');
       replyNode.classList.remove('is-waiting');
-      setGenerating(false);
+      if (current === session) {
+        setGenerating(false);
+        const next = completed || steering;
+        steering = false;
+        if (next) sendNext();
+      }
     }
-  });
+  }
 
   window.addEventListener('pagehide', () => {
     session += 1;
@@ -890,6 +978,11 @@
     chatEmpty.hidden = false;
     messageNode.value = '';
     setFiles([]);
+    queue_ = [];
+    steering = false;
+    renderQueue();
+    controller = null;
+    syncButton();
     updateContext();
   });
 })();

@@ -467,6 +467,12 @@ h2 {
 .composer { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 14px; animation: enter .5s ease .12s both; }
 .composer textarea { width: 100%; resize: none; padding: 10px 12px; border: 1px solid #e8e8e8; border-radius: 2px; font: inherit; font-size: 16px; line-height: 1.4; color: #111; background: #fff; transition: border-color .2s ease; }
 .composer textarea:focus { outline: none; border-color: #111; }
+.queue { display: flex; flex-direction: column; max-height: 140px; overflow-y: auto; border: 1px solid #e8e8e8; border-radius: 2px; }
+.queue[hidden] { display: none; }
+.queue-item { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; font-size: 14px; animation: enter .2s ease both; }
+.queue-item + .queue-item { border-top: 1px solid #e8e8e8; }
+.queue-item span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.queue-item .icon-button { flex: none; }
 .composer-row { display: flex; align-items: center; gap: 8px; }
 .effort { position: relative; }
 .effort-toggle, .effort-panel button { border: 0; background: none; color: #111; font-size: 12px; cursor: pointer; outline: none; }
