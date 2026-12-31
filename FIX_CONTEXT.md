@@ -7,6 +7,8 @@ When the real context threshold is reached after a completed assistant turn, the
 
 The web chat's `Off` selection is sent to `/api/test` as `effort: "off"`; the server maps it to `reasoning_enabled: false` and no reasoning effort. In Off mode the server omits its synthetic thinking/reading progress events. The client ignores reasoning and writing events and creates a Work trace only when an actual tool step arrives. Assistant text is buffered until a tool step can place it in the trace; a no-tool reply is rendered normally with no empty `Worked for` row.
 
+Final answers now use a steady small-chunk reveal (up to four Unicode characters per 30 ms tick) for both tool and no-tool turns instead of consuming one-sixth of the remaining text each tick. This keeps the final response visibly progressive after a tool completes, without exposing intermediate commentary as the final answer.
+
 ## Files changed
 - `app/static/site.js`
 - `app/main.py`
@@ -21,6 +23,7 @@ The web chat's `Off` selection is sent to `/api/test` as `effort: "off"`; the se
 - `app/static/site.js:830-875`: `followUpAfterCompaction()` sends the model instruction/history, keeps generated streaming text inside the Work trace until the final segment, renders the generated response, and saves the resulting history.
 - `app/static/site.js:843-852`: compacted follow-up creates a Work trace only for a tool step; writing/thinking/reading events are ignored.
 - `app/static/site.js:905-906, 967-1000`: the selected effort is captured and sent; Off filters reasoning events and only tool steps create a trace, while normal completion still invokes compaction and its follow-up.
+- `app/static/site.js:948-954`: shared final-answer reveal emits small steady chunks for both tool and no-tool responses.
 - `app/main.py:307-317`: the `/api/test` request maps Off to `reasoning_enabled: false`.
 - `app/main.py:366-375`: the server omits synthetic thinking/reading events when Off is selected; actual tool events remain emitted later in the loop.
 - `app/static/site.js:1010-1025`: stop/steering behavior preserves compacted history if the follow-up is interrupted.
@@ -35,6 +38,7 @@ The web chat's `Off` selection is sent to `/api/test` as `effort: "off"`; the se
 - `node --check app/static/site.js`, `python3 -m py_compile app/main.py reasoning_off_ui_test.py`, and `git diff --check`: passed for the Off-mode fix.
 - The `/test` browser regression passed for Off/no-tool (final answer, no Work row) and Off/tool (tool step and buffered commentary only), even when the deterministic stream injects thinking/writing events. Both requests carried `effort: "off"`.
 - The request parser check passed: Off produces `reasoning_enabled=False` and `reasoning_effort=None`.
+- A deterministic browser timing test passed for both tool and no-tool turns: after 150 ms the final bubble was partial (28/102 characters without a tool, 24/102 after a tool), then both completed.
 - `make test` remains unrun because `pytest` is unavailable in this environment.
 
 ## Open issues

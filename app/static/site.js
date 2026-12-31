@@ -947,7 +947,7 @@
     const full = (last) => [...notes, last].filter(Boolean).join('\n\n');
     const type = () => {
       const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
-      shown += queue.splice(0, Math.max(1, Math.ceil(queue.length / 6))).join('');
+      shown += queue.splice(0, Math.min(4, queue.length)).join('');
       render(replyNode, shown);
       updateContext([...messages, { role: 'assistant', content: full(shown) }]);
       if (stick) scrollDown();
