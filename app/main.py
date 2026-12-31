@@ -271,7 +271,7 @@ def create_app(
 
         if not isinstance(messages, list) or not messages or not all(valid(item) for item in messages):
             raise PublicAPIError(400, "Invalid chat messages.", "invalid_request_error", "invalid_message")
-        if effort not in {"off", "low", "high"}:
+        if effort not in {"off", "low", "medium", "high", "xhigh", "max"}:
             raise PublicAPIError(400, "Invalid reasoning level.", "invalid_request_error", "invalid_reasoning_effort")
         await config_manager.refresh_if_changed()
         config = config_manager.snapshot.config

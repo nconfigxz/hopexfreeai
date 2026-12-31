@@ -116,7 +116,10 @@
           <div class="effort-panel" id="effort-panel" role="group" aria-label="Reasoning">
             <button type="button" value="off" aria-pressed="true">Off</button>
             <button type="button" value="low" aria-pressed="false">Low</button>
+            <button type="button" value="medium" aria-pressed="false">Medium</button>
             <button type="button" value="high" aria-pressed="false">High</button>
+            <button type="button" value="xhigh" aria-pressed="false">XHigh</button>
+            <button type="button" value="max" aria-pressed="false">Max</button>
           </div>
         </div>
         <button class="button button-solid" id="send" type="submit">Send</button>
@@ -160,6 +163,16 @@
         <div class="spec-row"><dt>Structured output</dt><dd>JSON schema</dd></div>
         <div class="spec-row"><dt>Streaming</dt><dd>Supported</dd></div>
         <div class="spec-row"><dt>APIs</dt><dd>Chat Completions, Responses</dd></div>
+      </dl>
+    </section>
+
+    <section class="info-section" aria-labelledby="effort-title">
+      <h2 id="effort-title">Reasoning levels</h2>
+      <p class="supporting">Set with reasoning_effort.</p>
+      <dl class="spec-list">
+        <div class="spec-row"><dt>none</dt><dd>Reasoning off</dd></div>
+        <div class="spec-row"><dt>low, medium</dt><dd>Shorter, faster reasoning</dd></div>
+        <div class="spec-row"><dt>high, xhigh, max</dt><dd>Full reasoning</dd></div>
       </dl>
     </section>
 
