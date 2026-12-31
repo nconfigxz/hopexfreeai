@@ -1,12 +1,12 @@
 # Chat progress/final-answer visual fix
 
 ## Outcome
-On `/test`, streamed commentary now lives in the collapsible Working trace only. The answer bubble is cleared when commentary moves into the trace, and the completed bubble contains only the final answer. The underlying stream and assistant history are unchanged; this is a client-side presentation fix.
+On `/test`, streamed commentary lives only in the collapsible Working trace. The answer bubble is cleared when commentary moves into the trace, and the completed bubble contains only the final answer. The underlying stream and assistant history are unchanged; this is a client-side presentation fix.
 
 ## Files changed
 - `app/static/site.js`
 - `FIX_CONTEXT.md` (this context note)
-- `hopexfreeai-fix-demo.mp4` will be regenerated locally after the code push; it is not a repository source file.
+- `hopexfreeai-fix-demo.mp4` is a local recording of the updated repository UI, generated after the code push and not committed to GitHub.
 
 ## Key code landmarks
 - `app/static/site.js:888-897`: `full()` retains commentary for context/history, while the visible typing renderer displays only the current answer segment.
@@ -17,11 +17,10 @@ On `/test`, streamed commentary now lives in the collapsible Working trace only.
 Keep commentary in the collapsible step trace, so the collapsed “Worked for …” row hides it; render only the final response as the assistant message.
 
 ## Validation
-- `node --check app/static/site.js`: passed.
-- `python -m compileall -q app migrations tests`: passed.
-- `git diff --check`: passed.
-- Playwright drove the actual repository `/test` page in Chromium with only `/api/test` stubbed. Assertions passed that commentary is in the active trace while the answer bubble is empty, and after completion the collapsed trace hides commentary while the answer bubble contains only the final answer.
-- `make test` was previously blocked because `pytest` is not installed; the Python pytest suite has not been run.
+- `node --check app/static/site.js`, `python -m compileall -q app migrations tests`, and `git diff --check`: passed.
+- Playwright drove the actual repository `/test` page in Chromium with only `/api/test` stubbed. Browser assertions passed: commentary appears in the active trace while the answer bubble is empty; after completion the collapsed trace hides commentary and the answer bubble contains only the final answer.
+- The post-push browser capture uses the repository's actual HTML, CSS and JavaScript; only the SSE response is synthetic and timed for repeatability. `ffprobe`: H.264, 800×600, 16 fps, 8.0 seconds, silent, 27,632 bytes. Reviewed active-step and final frames.
+- `make test` remains unrun because `pytest` is not installed.
 
 ## Open issues
-The Python pytest suite remains unrun because `pytest` is not installed. No backend or test-suite code was changed.
+The Python pytest suite could not be run because `pytest` is not installed. No backend or test-suite code was changed.
