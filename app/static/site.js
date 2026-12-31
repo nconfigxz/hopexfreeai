@@ -890,7 +890,7 @@
     const type = () => {
       const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
       shown += queue.splice(0, Math.max(1, Math.ceil(queue.length / 6))).join('');
-      render(replyNode, full(shown));
+      render(replyNode, shown);
       updateContext([...messages, { role: 'assistant', content: full(shown) }]);
       if (stick) scrollDown();
       typing = queue.length ? window.setTimeout(type, 30) : null;
@@ -917,7 +917,8 @@
           queue = [];
           answer = '';
           shown = '';
-          render(replyNode, full(shown));
+          replyNode.classList.remove('md');
+          replyNode.replaceChildren();
         }
         work.step(step);
         replyNode.classList.add('is-waiting');
@@ -925,7 +926,7 @@
       while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
       if (signal.aborted) throw new Error('stopped');
       if (!full(answer)) throw new Error('No response. Try again.');
-      if (answer) render(replyNode, full(answer));
+      if (answer) render(replyNode, answer);
       work?.finish();
       if (current !== session) return;
       history = [...messages, { role: 'assistant', content: full(answer) }];
