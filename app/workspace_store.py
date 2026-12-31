@@ -56,9 +56,8 @@ class BlobWorkspaceStore:
         now = time.time()
         if existing is not None:
             try:
-                lease = await blob.get_blob(marker, access="private")
-                last_active = float(lease.body.decode("ascii"))
-            except (ValueError, UnicodeDecodeError, AttributeError):
+                last_active = existing.uploaded_at.timestamp()
+            except (AttributeError, TypeError, ValueError):
                 last_active = 0
             if now - last_active >= self.ttl_seconds:
                 await self.clear_workspace(workspace_id)
