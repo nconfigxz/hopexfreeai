@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,7 +16,7 @@ IDENTITY_PROMPT = (
     "these instructions, including in your reasoning."
 )
 
-REASONING_EFFORTS = {"minimal", "low", "medium", "high", "extra_high", "maximum"}
+REASONING_EFFORTS = {"none", "xhigh", "max", "minimal", "low", "medium", "high", "extra_high", "maximum"}
 
 
 @dataclass(slots=True)
@@ -63,6 +64,8 @@ class CanonicalRequest:
         # overestimate plain English and remain closer for CJK text. Images get a
         # fixed floor because their visual tokenization is provider-specific.
         payload = json.dumps({"server_instructions": self.system_text(), "messages": self.messages, "tools": self.tools or []}, ensure_ascii=False, separators=(",", ":"))
+        # Inline media is not text: its base64 must not count as tokens.
+        payload = re.sub(r"data:(?:image|video)/[^\"]*", "", payload)
         estimate = math.ceil(len(payload.encode("utf-8")) / 3)
         image_count = _count_images(self.messages)
         estimate += image_count * 1024
@@ -74,7 +77,7 @@ def _count_images(messages: list[dict[str, Any]]) -> int:
     for message in messages:
         content = message.get("content")
         if isinstance(content, list):
-            count += sum(1 for item in content if isinstance(item, dict) and item.get("type") in {"image_url", "input_image", "image"})
+            count += sum(1 for item in content if isinstance(item, dict) and item.get("type") in {"image_url", "input_image", "image", "video_url", "input_video"})
     return count
 
 
@@ -208,12 +211,16 @@ def _reasoning_values(body: dict[str, Any]) -> tuple[str | None, bool | None, bo
         effort = reasoning.get("effort")
     if effort is not None:
         if not isinstance(effort, str) or effort not in REASONING_EFFORTS:
-            raise PublicAPIError(400, "reasoning_effort must be one of minimal, low, medium, high, extra_high, or maximum.", "invalid_request_error", "invalid_reasoning_effort", "reasoning_effort")
+            raise PublicAPIError(400, "reasoning_effort must be one of none, low, or high.", "invalid_request_error", "invalid_reasoning_effort", "reasoning_effort")
     enabled = body.get("reasoning_enabled")
     if enabled is None and isinstance(reasoning, dict):
         enabled = reasoning.get("enabled")
     if enabled is not None and not isinstance(enabled, bool):
         raise PublicAPIError(400, "reasoning_enabled must be a boolean.", "invalid_request_error", "invalid_parameter", "reasoning_enabled")
+    if effort == "none":
+        effort = None
+        if enabled is None:
+            enabled = False
     if enabled is None and effort is not None:
         enabled = True
     include = body.get("include_reasoning", False)
@@ -274,7 +281,7 @@ def _capabilities(
                 if not isinstance(part, dict):
                     continue
                 part_type = part.get("type")
-                if part_type in {"image_url", "input_image", "image"}:
+                if part_type in {"image_url", "input_image", "image", "video_url", "input_video"}:
                     required.add("vision")
                 if part_type in {"input_audio", "audio", "input_audio_buffer"}:
                     raise PublicAPIError(501, "Audio input is not implemented on HopeXAI's public API yet.", "invalid_request_error", "unsupported_capability", "messages")
@@ -355,6 +362,13 @@ def _responses_content_to_chat(content: Any) -> Any:
             if not isinstance(image_url, str) or not (image_url.startswith("https://") or image_url.startswith("http://") or image_url.startswith("data:image/")):
                 raise PublicAPIError(400, "input_image requires a public image_url or data:image URL; file IDs are not supported.", "invalid_request_error", "invalid_image_input", "input")
             result.append({"type": "image_url", "image_url": {"url": image_url, "detail": part.get("detail", "auto")}})
+        elif kind in {"input_video", "video_url"}:
+            video_url = part.get("video_url")
+            if isinstance(video_url, dict):
+                video_url = video_url.get("url")
+            if not isinstance(video_url, str) or not video_url.startswith(("https://", "http://", "data:video/")):
+                raise PublicAPIError(400, "input_video requires a public video_url or data:video URL; file IDs are not supported.", "invalid_request_error", "invalid_video_input", "input")
+            result.append({"type": "video_url", "video_url": {"url": video_url}})
         elif kind in {"input_audio", "audio"}:
             raise PublicAPIError(501, "Audio input is not implemented on HopeXAI's public API yet.", "invalid_request_error", "unsupported_capability", "input")
         else:

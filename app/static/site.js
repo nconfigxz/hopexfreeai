@@ -335,6 +335,9 @@
   const effortNode = byId('effort');
   const contextBar = byId('context-bar');
   const contextLabel = byId('context-label');
+  const videoPreview = byId('attachment-video');
+  // Base64 adds a third; the host rejects request bodies over about 4.5 MB.
+  const maxVideoBytes = 3000000;
   const contextLimit = 1048576; // estimated tokens per web chat
   const maxOutput = 131072; // model maximum output tokens per reply
   let history = []; // memory only, so leaving the page ends the chat
@@ -402,8 +405,13 @@
   function setImage(value) {
     image = value;
     attachment.hidden = !value;
-    if (value) preview.src = value;
+    const video = Boolean(value) && value.startsWith('data:video/');
+    preview.hidden = !value || video;
+    videoPreview.hidden = !video;
+    if (value && !video) preview.src = value;
     else preview.removeAttribute('src');
+    if (video) videoPreview.src = value;
+    else videoPreview.removeAttribute('src');
   }
 
   byId('attach').addEventListener('click', () => imageInput.click());
@@ -411,8 +419,18 @@
   imageInput.addEventListener('change', () => {
     const file = imageInput.files[0];
     imageInput.value = '';
-    if (!file || !file.type.startsWith('image/')) return;
+    if (!file) return;
     const reader = new FileReader();
+    if (file.type.startsWith('video/')) {
+      if (file.size > maxVideoBytes) {
+        addNode('chat-reply', 'That video is too large. The limit is 3 MB.');
+        return;
+      }
+      reader.onload = () => setImage(reader.result);
+      reader.readAsDataURL(file);
+      return;
+    }
+    if (!file.type.startsWith('image/')) return;
     reader.onload = () => {
       const source = new Image();
       source.onload = () => {
@@ -716,20 +734,24 @@
     setImage(null);
 
     const bubble = addNode('chat-user', message);
+    const isVideo = Boolean(picture) && picture.startsWith('data:video/');
     if (picture) {
-      const thumb = document.createElement('img');
+      const thumb = document.createElement(isVideo ? 'video' : 'img');
       thumb.src = picture;
-      thumb.alt = 'Attached image';
-      thumb.addEventListener('load', scrollDown);
+      if (isVideo) thumb.controls = true;
+      else thumb.alt = 'Attached image';
+      thumb.addEventListener(isVideo ? 'loadedmetadata' : 'load', scrollDown);
       bubble.prepend(thumb);
     }
     const content = picture
-      ? [{ type: 'text', text: message || 'Describe this image.' }, { type: 'image_url', image_url: { url: picture } }]
+      ? [{ type: 'text', text: message || `Describe this ${isVideo ? 'video' : 'image'}.` }, isVideo
+        ? { type: 'video_url', video_url: { url: picture } }
+        : { type: 'image_url', image_url: { url: picture } }]
       : message;
-    // Only the newest image is resent, to keep requests small.
+    // Only the newest attachment is resent, to keep requests small.
     if (picture) {
       history = history.map((item) => (Array.isArray(item.content)
-        ? { role: item.role, content: `${item.content[0].text} [earlier image]` }
+        ? { role: item.role, content: `${item.content[0].text} [earlier attachment]` }
         : item));
     }
     const messages = [...history, { role: 'user', content }];

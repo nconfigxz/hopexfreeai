@@ -86,7 +86,7 @@ class Settings:
     state_dir: Path
     auto_create_schema: bool = False
     config_poll_interval: float = 2.0
-    max_request_bytes: int = 2_097_152
+    max_request_bytes: int = 4_400_000
     max_messages: int = 200
     max_tools: int | None = None
     key_issue_per_hour: int = 3
@@ -138,7 +138,7 @@ class Settings:
             state_dir=state_dir,
             auto_create_schema=True if vercel_runtime else _bool("HOPEXAI_AUTO_CREATE_SCHEMA", False),
             config_poll_interval=_float("HOPEXAI_CONFIG_POLL_INTERVAL", 2.0, 0.1, 60.0),
-            max_request_bytes=_int("HOPEXAI_MAX_REQUEST_BYTES", 2_097_152, 16_384, 50_000_000),
+            max_request_bytes=_int("HOPEXAI_MAX_REQUEST_BYTES", 4_400_000, 16_384, 50_000_000),
             max_messages=_int("HOPEXAI_MAX_MESSAGES", 200, 1, 10_000),
             max_tools=_optional_nonnegative_int("HOPEXAI_MAX_TOOLS"),
             key_issue_per_hour=_int("HOPEXAI_KEY_ISSUE_PER_HOUR", 3, 1, 1000),

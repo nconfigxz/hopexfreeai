@@ -15,7 +15,7 @@ Live site: https://hopexfreeai.vercel.app
 ### Reasoning, exposed properly
 
 - Responses include native `reasoning_content` in Chat Completions (streamed and non-streamed) and reasoning items in the Responses API.
-- Control depth with `reasoning_effort` (`minimal`, `low`, `medium`, `high`, `extra_high`, `maximum`), a numeric `reasoning_budget` in tokens, or turn reasoning off explicitly.
+- Control depth with `reasoning_effort` (`none`, `low`, `high`), a numeric `reasoning_budget` in tokens, or turn reasoning off explicitly.
 - Set `include_reasoning: true` (or `include: ["reasoning.summary"]` on the Responses API) to also receive cleaned reasoning summaries.
 
 ### Tool calling and agentic workflows

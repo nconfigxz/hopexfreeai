@@ -97,16 +97,17 @@
 
     <form class="composer" id="composer">
       <div class="attachment" id="attachment" hidden>
-        <img id="attachment-preview" alt="Attached image">
-        <button class="icon-button" id="attachment-remove" type="button" aria-label="Remove image">&times;</button>
+        <img id="attachment-preview" alt="Attached image" hidden>
+        <video id="attachment-video" muted playsinline preload="metadata" hidden></video>
+        <button class="icon-button" id="attachment-remove" type="button" aria-label="Remove attachment">&times;</button>
       </div>
       <label class="visually-hidden" for="message">Message</label>
       <textarea id="message" rows="2" placeholder="Message"></textarea>
       <div class="composer-row">
-        <button class="icon-button" id="attach" type="button" aria-label="Add image" title="Add image">
+        <button class="icon-button" id="attach" type="button" aria-label="Add image or video" title="Add image or video">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
-        <input id="image-input" type="file" accept="image/*" hidden>
+        <input id="image-input" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" hidden>
         <div class="effort">
           <button class="effort-toggle" id="effort" type="button" value="off" aria-haspopup="true" aria-expanded="false" aria-controls="effort-panel">
             <span id="effort-label">Reasoning: Off</span>
@@ -115,7 +116,6 @@
           <div class="effort-panel" id="effort-panel" role="group" aria-label="Reasoning">
             <button type="button" value="off" aria-pressed="true">Off</button>
             <button type="button" value="low" aria-pressed="false">Low</button>
-            <button type="button" value="medium" aria-pressed="false">Medium</button>
             <button type="button" value="high" aria-pressed="false">High</button>
           </div>
         </div>

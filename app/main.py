@@ -263,13 +263,15 @@ def create_app(
                     (part.get("type") == "text" and isinstance(part.get("text"), str) and len(part["text"]) > 0)
                     or (part.get("type") == "image_url" and isinstance(part.get("image_url"), dict)
                         and str(part["image_url"].get("url", "")).startswith("data:image/"))
+                    or (part.get("type") == "video_url" and isinstance(part.get("video_url"), dict)
+                        and str(part["video_url"].get("url", "")).startswith("data:video/"))
                 )
                 for part in content
             )
 
         if not isinstance(messages, list) or not messages or not all(valid(item) for item in messages):
             raise PublicAPIError(400, "Invalid chat messages.", "invalid_request_error", "invalid_message")
-        if effort not in {"off", "low", "medium", "high"}:
+        if effort not in {"off", "low", "high"}:
             raise PublicAPIError(400, "Invalid reasoning level.", "invalid_request_error", "invalid_reasoning_effort")
         await config_manager.refresh_if_changed()
         config = config_manager.snapshot.config
