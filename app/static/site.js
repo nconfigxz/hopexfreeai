@@ -815,7 +815,7 @@
     };
   }
 
-  async function request(messages, effort, onText, onStep) {
+  async function request(messages, effort, onText, onStep, onTrace) {
     let resume = [];
     let page = '';
     for (;;) {
@@ -845,6 +845,7 @@
         const data = JSON.parse(line.slice(5));
         if (data.error) throw new Error(data.error.message);
         if (data.step) onStep?.(data.step);
+        if (data.trace) onTrace?.(data.trace);
         if (data.resume) next = data;
         const text = data.choices?.[0]?.delta?.content;
         if (text) onText(text);
@@ -1021,6 +1022,7 @@
         render(replyNode, shown);
       }
     });
+    let trace = null;
     try {
       await request(messages, effort, (text) => {
         // Type it live in the reply; a following step moves it into the work list.
@@ -1044,7 +1046,7 @@
         }
         work.step(step);
         if (step.status === 'done') window.hopeFiles?.refresh();
-      });
+      }, (value) => { trace = value; });
       finalizing = true;
       work?.clearComment();
       while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
@@ -1053,7 +1055,9 @@
       if (answer) render(replyNode, answer);
       work?.finish();
       if (current !== session) return;
-      history = [...messages, { role: 'assistant', content: full(answer) }];
+      // Keep tool records for the last few replies only, so requests stay small.
+      history = [...messages.map((item, i) => (item.trace && i < messages.length - 8 ? { role: item.role, content: item.content } : item)),
+        { role: 'assistant', content: full(answer), ...(trace && { trace }) }];
       updateContext();
       // The server also caps a request at 200 messages.
       if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) {
