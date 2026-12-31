@@ -364,11 +364,15 @@ def create_app(
                         break
                     text, calls = "", {}
                     # Show a step at once so a slow model never looks frozen.
-                    phase = {"id": f"thinking_{thinking_count}", "name": "thinking" if len(conversation) == base else "reading"}
-                    thinking_count += 1
-                    thinking_id = phase["id"]
+                    phase = None
+                    if effort != "off":
+                        phase = {"id": f"thinking_{thinking_count}", "name": "thinking" if len(conversation) == base else "reading"}
+                        thinking_count += 1
+                        thinking_id = phase["id"]
+                        yield event({"step": {**phase, "status": "running"}})
+                    else:
+                        thinking_id = None
                     writing = None
-                    yield event({"step": {**phase, "status": "running"}})
                     async for _, delta in model_stream():
                         if await request.is_disconnected():
                             return

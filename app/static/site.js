@@ -838,17 +838,18 @@
     try {
       await request(messages, 'off', (text) => {
         answer += text;
-        work = work || createWork(replyNode);
-        work.comment(answer);
+        if (work) work.comment(answer);
         updateContext([...messages, { role: 'assistant', content: full(answer) }]);
       }, (step) => {
+        if (step.name === 'writing' || step.name === 'thinking' || step.name === 'reading') return;
         work = work || createWork(replyNode);
-        if (answer && step.name !== 'writing' && step.status === 'running') {
+        if (answer && step.status === 'running') {
+          work.comment(answer);
           work.commitComment();
           notes.push(answer);
           answer = '';
         }
-        if (step.name !== 'writing') work.step(step);
+        work.step(step);
       });
       work?.clearComment();
       if (!answer.trim()) throw new Error('No response. Try again.');
@@ -904,6 +905,7 @@
     const current = session;
     setGenerating(true);
     const { signal } = controller;
+    const effort = effortNode.value;
 
     if (sending.length) {
       const row = document.createElement('div');
@@ -963,23 +965,24 @@
       }
     });
     try {
-      await request(messages, effortNode.value, (text) => {
+      await request(messages, effort, (text) => {
         answer += text;
-        work = work || createWork(replyNode);
-        work.comment(answer);
+        if (work) work.comment(answer);
         updateContext([...messages, { role: 'assistant', content: full(answer) }]);
       }, (step) => {
+        if (step.name === 'writing' || (effort === 'off' && (step.name === 'thinking' || step.name === 'reading'))) return;
         work = work || createWork(replyNode);
-        if (answer && step.name !== 'writing' && step.status === 'running') {
+        if (answer && step.status === 'running') {
+          work.comment(answer);
           work.commitComment();
           notes.push(answer);
+          answer = '';
           window.clearTimeout(typing);
           typing = null;
           queue = [];
-          answer = '';
           shown = '';
         }
-        if (step.name !== 'writing') work.step(step);
+        work.step(step);
       });
       finalizing = true;
       work?.clearComment();
