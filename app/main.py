@@ -254,7 +254,18 @@ def create_app(
 
     def require_same_origin(request: Request) -> None:
         origin = request.headers.get("origin", "")
-        if not origin or urlsplit(origin).netloc.lower() != request.headers.get("host", "").lower():
+        host = request.headers.get("host", "").lower()
+        if origin:
+            parsed = urlsplit(origin)
+            if parsed.scheme not in {"http", "https"} or parsed.netloc.lower() != host:
+                raise PublicAPIError(403, "Cross-origin file operations are not allowed.", "authentication_error", "origin_not_allowed")
+            return
+        # Browsers commonly omit Origin on same-origin GET requests. Rely on
+        # Fetch Metadata or an exact same-origin Referer in that case.
+        referer = request.headers.get("referer", "")
+        same_origin_fetch = request.headers.get("sec-fetch-site", "").lower() == "same-origin"
+        same_origin_referer = bool(referer) and urlsplit(referer).netloc.lower() == host
+        if not host or not (same_origin_fetch or same_origin_referer):
             raise PublicAPIError(403, "Cross-origin file operations are not allowed.", "authentication_error", "origin_not_allowed")
 
     def workspace_id(request: Request) -> str:
