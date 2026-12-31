@@ -4,6 +4,7 @@
   const composer = byId('composer');
   const messageNode = byId('message');
   const attachButton = byId('attach');
+  const imageInput = byId('image-input');
   const MAX_FILE = 20e6; // bytes per picked file
   const MAX_TEXT = 300000; // characters per message
   const MAX_ENTRY = 10e6; // unpacked bytes per archive entry
@@ -231,9 +232,19 @@
     return `[binary file, ${bytes.length} bytes; partial strings only]\n${(strings || []).join('\n').slice(0, 20000)}`;
   }
 
+  const isMedia = (file) => /^(image\/(?!svg)|video\/)/.test(file.type);
+
   async function add(files) {
     const current = session;
-    for (const file of files) {
+    // Images and videos go through the chat's existing media handling.
+    const media = files.filter(isMedia);
+    if (media.length) {
+      const transfer = new DataTransfer();
+      media.forEach((file) => transfer.items.add(file));
+      imageInput.files = transfer.files;
+      imageInput.dispatchEvent(new Event('change'));
+    }
+    for (const file of files.filter((f) => !isMedia(f))) {
       busy += 1;
       status.textContent = `Reading ${file.name}\u2026`;
       try {
@@ -255,8 +266,6 @@
       }
     }
   }
-
-  const isMedia = (file) => /^(image\/(?!svg)|video\/)/.test(file.type);
 
   const picker = document.createElement('input');
   picker.type = 'file';
@@ -281,7 +290,7 @@
       const data = event.clipboardData || event.dataTransfer;
       if (!data?.types.includes('Files')) return;
       event.preventDefault();
-      if (type !== 'dragover') add(Array.from(data.files).filter((file) => !isMedia(file)));
+      if (type !== 'dragover') add(Array.from(data.files));
     });
   }
 
