@@ -305,7 +305,7 @@ def run(name, a):
         collect()
         out, large = {}, []
         for full in [*deliverables(), *walk()]:
-            if os.path.getsize(full) > 4_000_000:
+            if os.path.getsize(full) > 50_000_000:
                 large.append(rel(full))
             elif len(out) < 200:
                 out[rel(full)] = hashlib.sha256(open(full, "rb").read()).hexdigest()

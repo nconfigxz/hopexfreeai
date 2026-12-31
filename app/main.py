@@ -326,7 +326,7 @@ def create_app(
         await file_store.touch_workspace(workspace)
         name = unquote(request.headers.get("x-file-name", "attachment"))[:255]
         content_type = request.headers.get("content-type", "application/octet-stream")[:200]
-        if not name or any(char in name for char in "\\\r\n\t\x00") or any(part in ("", ".", "..") for part in name.split("/")):
+        if not name or any(char in name for char in "\\\r\n\t\x00") or any(part in ("", ".", "..") for part in name.split("/")) or name.startswith(".part/"):
             raise PublicAPIError(400, "Invalid attachment filename.", "invalid_request_error", "invalid_file_name")
         limit = min(app_settings.max_request_bytes, 4_000_000 if app_settings.vercel_runtime else 20_000_000)
         data = bytearray()
@@ -334,8 +334,30 @@ def create_app(
             if len(data) + len(chunk) > limit:
                 raise PublicAPIError(413, f"Attachments must be smaller than {limit // 1_000_000} MB here.", "invalid_request_error", "file_too_large")
             data.extend(chunk)
+        upload_id = request.headers.get("x-upload-id", "")
         try:
+            if upload_id:
+                # Requests are capped near 4 MB, so larger files arrive in pieces.
+                index, count = (int(request.headers.get(h, "")) for h in ("x-part", "x-parts"))
+                if not re.fullmatch(r"[0-9a-f]{32}", upload_id) or not 0 <= index < count <= 13:
+                    raise ValueError
+                prefix = f".part/{upload_id}/"
+                await file_store.add(f"{prefix}{index:02d}", "application/octet-stream", bytes(data), workspace)
+                if index + 1 < count:
+                    return JSONResponse({"part": index}, headers={"Cache-Control": "no-store"})
+                parts = sorted((f for f in await file_store.list(workspace=workspace) if f.name.startswith(prefix)), key=lambda f: f.name)
+                if len(parts) != count:
+                    raise ValueError
+                data = bytearray()
+                for part in parts:
+                    data.extend((await file_store.get(part.file_id, None, workspace)).data)
+                for part in parts:
+                    await file_store.delete(part.file_id, workspace)
+                if len(data) > 50_000_000:
+                    raise OverflowError("Files must be 50 MB or smaller.")
             item = await file_store.add(name, content_type, bytes(data), workspace)
+        except ValueError as exc:
+            raise PublicAPIError(400, "Invalid upload.", "invalid_request_error", "invalid_upload") from exc
         except OverflowError as exc:
             raise PublicAPIError(507, str(exc), "server_error", "file_storage_full") from exc
         return JSONResponse(item.metadata(), headers={"Cache-Control": "no-store"})
@@ -345,7 +367,7 @@ def create_app(
         require_same_origin(request)
         workspace = workspace_id(request)
         files = await file_store.list(workspace=workspace)
-        return JSONResponse({"files": [item.metadata() for item in files]}, headers={"Cache-Control": "no-store"})
+        return JSONResponse({"files": [item.metadata() for item in files if not item.name.startswith(".part/")]}, headers={"Cache-Control": "no-store"})
 
     @application.delete("/api/workspace", include_in_schema=False)
     async def delete_workspace(request: Request):
@@ -370,7 +392,9 @@ def create_app(
             except Exception:
                 content = "No text preview for this file."
             return JSONResponse({"text": content[:500_000]}, headers={"Cache-Control": "no-store"})
-        return Response(item.data, media_type="application/octet-stream", headers={
+        # Streamed: a plain response over 4.5 MB is rejected by Vercel.
+        chunks = (item.data[i:i + 1_000_000] for i in range(0, len(item.data), 1_000_000))
+        return StreamingResponse(chunks, media_type="application/octet-stream", headers={
             "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
     @application.delete("/api/files/{file_id}", include_in_schema=False)
@@ -460,9 +484,11 @@ def create_app(
                 "create inside that folder (the terminal starts there; do not cd above it): nothing outside it reaches the user. Plan with "
                 "task_list on multi-step work, and run or test code before saying it works. Never say a command ran, a build "
                 "succeeded or a file exists unless a tool result or the file list below shows it; your earlier replies may be wrong. "
-                "Never attack, scan, spam or mine cryptocurrency, even if asked.")
+                "Files holds files up to 50 MB. A bigger one cannot be attached: say so and offer to upload it to a temporary "
+                "public file host (for example litterbox.catbox.moe) with curl. Upload only after the user agrees, since anyone "
+                "with the link can download it. Never attack, scan, spam or mine cryptocurrency, even if asked.")
             try:
-                names = [item.name for item in await file_store.list(workspace=workspace)]
+                names = [item.name for item in await file_store.list(workspace=workspace) if not item.name.startswith(".part/")]
                 conversation[0]["content"] += " The user's Files right now contain exactly: " + (json.dumps(names[:200]) if names else "nothing") + "."
             except Exception:
                 logger.exception("could not list workspace files")

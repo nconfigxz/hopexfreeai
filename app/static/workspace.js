@@ -36,7 +36,7 @@
   function tooLarge(name) {
     const box = el('dialog', { className: 'ws-popup' },
       el('b', { textContent: 'File too large' }),
-      el('p', { textContent: `${name} is over the 4 MB limit.` }),
+      el('p', { textContent: `${name} is over the 50 MB limit.` }),
       el('small', { textContent: 'Upload it to a file host and send the link. Hope will download it.' }),
       el('button', { type: 'button', className: 'button button-solid', textContent: 'OK', onclick: () => box.close() }));
     box.onclose = () => box.remove();
@@ -44,8 +44,17 @@
     box.showModal();
   }
   async function upload(name, body, type) {
-    if (body.size > 4000000) { tooLarge(name); return; }
-    await api('/api/files', { method: 'POST', body, headers: { 'Content-Type': type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) } });
+    if (body.size > 50000000) { tooLarge(name); return null; }
+    const size = 4000000;
+    const count = Math.max(1, Math.ceil(body.size / size));
+    const id = count > 1 ? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('') : '';
+    let response;
+    for (let part = 0; part < count; part += 1) {
+      const headers = { 'Content-Type': type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) };
+      if (id) Object.assign(headers, { 'X-Upload-Id': id, 'X-Part': String(part), 'X-Parts': String(count) });
+      response = await api('/api/files', { method: 'POST', body: body.slice(part * size, (part + 1) * size), headers });
+    }
+    return response.json();
   }
   const blobOf = async (file) => (await api(`/api/files/${encodeURIComponent(file.file_id)}`)).blob();
   const remove = (file) => api(`/api/files/${encodeURIComponent(file.file_id)}`, { method: 'DELETE' });
@@ -134,7 +143,8 @@
     else if (['mp3', 'wav', 'ogg', 'm4a'].includes(ext)) body = media('audio', ext === 'mp3' ? 'audio/mpeg' : `audio/${ext === 'm4a' ? 'mp4' : ext}`);
     else if (['pdf', 'docx', 'xlsx', 'pptx', 'zip'].includes(ext)) {
       body = el('pre', { textContent: (await (await api(`/api/files/${encodeURIComponent(file.file_id)}?text=1`)).json()).text });
-    } else {
+    } else if (file.size > 1000000) body = el('p', { textContent: `${name} is too big to preview. Download it instead.` });
+    else {
       const text = await blob.text();
       if (text.includes('\u0000')) body = el('p', { textContent: `${name} · ${file.size} bytes. No preview.` });
       else body = editor = el('textarea', { value: text, spellcheck: false });

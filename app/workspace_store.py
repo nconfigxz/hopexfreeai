@@ -28,8 +28,8 @@ class BlobWorkspaceStore:
             raise RuntimeError("Vercel Blob support is not installed; configure vercel-blob in requirements.") from exc
 
     async def add(self, name: str, content_type: str, data: bytes, workspace_id: str) -> StoredFile:
-        if len(data) > 4_000_000:
-            raise OverflowError("Attachments must be smaller than 4 MB on Vercel.")
+        if len(data) > 50_000_000:
+            raise OverflowError("Files must be 50 MB or smaller.")
         file_id = secrets.token_urlsafe(24)
         safe_name = quote(name, safe="._-()")
         pathname = f"{self._prefix(workspace_id)}{file_id}/{safe_name}"
@@ -61,6 +61,8 @@ class BlobWorkspaceStore:
                 last_active = 0
             if now - last_active >= self.ttl_seconds:
                 await self.clear_workspace(workspace_id)
+            elif now - last_active < 600:
+                return  # writes are a limited quota; refresh the marker rarely
         await blob.put_blob(marker, str(now).encode("ascii"), access="private", content_type="text/plain",
                             allow_overwrite=True, cache_control_max_age=60)
 

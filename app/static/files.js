@@ -16,7 +16,7 @@
   const workspaceHeaders = () => ({ 'X-HopeXAI-Workspace': workspaceId });
   window.hopeWorkspace = { id: workspaceId, headers: workspaceHeaders };
   const MARK = '\n\n\u2063Attached files\u2063\n';
-  const MAX_FILE = 4_000_000;
+  const MAX_FILE = 50_000_000;
   const MAX_FILES = 10;
   let docs = [];
   let busy = 0;
@@ -69,16 +69,8 @@
   const refreshWorkspace = () => window.hopeFiles?.refresh();
 
   async function upload(file) {
-    if (file.size > MAX_FILE) { window.hopeFiles?.tooLarge(file.name); throw new Error('larger than 4 MB'); }
-    const response = await fetch('/api/files', {
-      method: 'POST',
-      headers: { ...workspaceHeaders(), 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
-      body: file,
-      credentials: 'same-origin',
-      cache: 'no-store',
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data?.error?.message || `Upload failed (HTTP ${response.status}).`);
+    if (file.size > MAX_FILE) { window.hopeFiles?.tooLarge(file.name); throw new Error('larger than 50 MB'); }
+    const data = await window.hopeFiles.upload(file.name, file, file.type);
     if (!data.file_id || !Number.isInteger(data.size)) throw new Error('The server returned invalid file metadata.');
     return { id: data.file_id, name: data.name || file.name, size: data.size };
   }

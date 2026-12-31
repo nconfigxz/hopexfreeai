@@ -77,7 +77,8 @@ async def pull(box, store, workspace: str) -> dict:
     """Bring the user's Files into the project. Returns {name: [file_id, sha256]}."""
     result = await box.run_command("cat", [STATE], capture_output=True)
     state = json.loads(result.stdout) if result.returncode == 0 else {}
-    listed = {item.name: item.file_id for item in await store.list(workspace=workspace)}
+    listed = {item.name: item.file_id for item in await store.list(workspace=workspace)
+              if not item.name.startswith(".part/")}
     for name, file_id in listed.items():
         if state.get(name, [None])[0] == file_id:
             continue
@@ -132,7 +133,8 @@ async def tool(name: str, args: dict, workspace: str, store) -> tuple[bool, str]
     try:
         large = await push(box, store, workspace, state)
         if large:
-            output += "\n(Over 4 MB, so NOT in the user's Files: " + ", ".join(large) + ")"
+            output += ("\n(Over 50 MB, so NOT in the user's Files: " + ", ".join(large) +
+                       ". Offer to upload to a temporary file host and ask first.)")
     except OverflowError as exc:
         output += f"\n(Not all files were copied to Files: {exc})"
     return ok, output
