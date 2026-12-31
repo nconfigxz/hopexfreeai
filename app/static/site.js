@@ -666,6 +666,10 @@
     web_extract: { running: 'Extracting details', done: 'Extracted details' },
     web_map: { running: 'Mapping site', done: 'Mapped the site' },
     web_crawl: { running: 'Crawling site', done: 'Crawled the site' },
+    terminal: { running: 'Running a command', done: 'Ran a command' },
+    install: { running: 'Installing tools', done: 'Installed tools' },
+    download: { running: 'Downloading', done: 'Downloaded files' },
+    save_to_workspace: { running: 'Saving to Files', done: 'Saved to Files' },
   };
 
   function formatDuration(ms) {

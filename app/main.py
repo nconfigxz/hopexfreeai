@@ -6,6 +6,7 @@ import itertools
 import json
 import logging
 import os
+import re
 import secrets
 import time
 import zipfile
@@ -565,7 +566,13 @@ def create_app(
                             args = {}
                         if not isinstance(args, dict):
                             args = {}
-                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("text") or args.get("level") or "")[:200]}
+                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("text") or args.get("level") or "")[:200]}
+                        if call["name"] == "terminal":
+                            command = str(args.get("command", ""))
+                            if re.search(r"\b(pip3?|npm|pnpm|apt(-get)?|dnf|yum|uv)\s+(install|add|i)\b", command):
+                                step["name"] = "install"
+                            elif re.search(r"\b(curl|wget|git clone)\b", command):
+                                step["name"] = "download"
                         seen = str(args.get("url", "")) if call["name"] == "web_fetch" else ""
                         if seen in pages:
                             conversation.append({"role": "tool", "tool_call_id": call["id"], "content": pages[seen]})
