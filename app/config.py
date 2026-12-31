@@ -107,7 +107,7 @@ class ReasoningMapping(StrictModel):
     @field_validator("effort_map")
     @classmethod
     def valid_effort_map(cls, value: dict[str, str]) -> dict[str, str]:
-        allowed = {"minimal", "low", "medium", "high", "extra_high", "maximum"}
+        allowed = {"minimal", "low", "medium", "high", "xhigh", "max", "extra_high", "maximum"}
         if any(key not in allowed or not isinstance(mapped, str) or not mapped or len(mapped) > 40 for key, mapped in value.items()):
             raise ValueError("effort_map must map supported effort names to short strings")
         return value
