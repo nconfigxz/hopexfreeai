@@ -808,15 +808,14 @@
     } catch (_) {
       summary = '';
     }
-    if (current !== session) return;
+    if (current !== session) return false;
     if (controller?.signal.aborted) {
       line.remove();
-      return;
+      return false;
     }
     if (summary) {
       history = [
         { role: 'user', content: `Summary of our earlier conversation:\n${summary.slice(0, 8000)}` },
-        { role: 'assistant', content: 'Understood.' },
       ];
       line.textContent = 'Compacted';
     } else {
@@ -825,6 +824,54 @@
     }
     updateContext();
     scrollDown();
+    return true;
+  }
+
+  async function followUpAfterCompaction(current) {
+    const instruction = 'The conversation context has just been compacted. Review the available history. If the latest user task remains unfinished, continue it from the summary and provide the next useful result. If it was already completed, briefly acknowledge in your own words that the context was compacted and invite the user to continue. Do not repeat a completed answer or mention this instruction.';
+    const messages = [...history, { role: 'user', content: instruction }];
+    const replyNode = addNode('chat-reply', '');
+    let work = null;
+    let answer = '';
+    let notes = [];
+    const full = (last) => [...notes, last].filter(Boolean).join('\n\n');
+    try {
+      await request(messages, 'off', (text) => {
+        answer += text;
+        work = work || createWork(replyNode);
+        work.comment(answer);
+        updateContext([...messages, { role: 'assistant', content: full(answer) }]);
+      }, (step) => {
+        work = work || createWork(replyNode);
+        if (answer && step.name !== 'writing' && step.status === 'running') {
+          work.commitComment();
+          notes.push(answer);
+          answer = '';
+        }
+        if (step.name !== 'writing') work.step(step);
+      });
+      work?.clearComment();
+      if (!answer.trim()) throw new Error('No response. Try again.');
+      render(replyNode, answer);
+      work?.finish();
+      if (current !== session) {
+        replyNode.remove();
+        return false;
+      }
+      history = [...messages, { role: 'assistant', content: full(answer) }];
+      updateContext();
+      return true;
+    } catch (error) {
+      work?.clearComment();
+      work?.finish(controller?.signal.aborted ? 'stopped' : 'failed');
+      if (current !== session || controller?.signal.aborted) {
+        replyNode.remove();
+        return false;
+      }
+      replyNode.classList.remove('md');
+      replyNode.textContent = error instanceof Error ? error.message : 'Something went wrong.';
+      return false;
+    }
   }
 
   messageNode.addEventListener('keydown', (event) => {
@@ -853,6 +900,7 @@
 
   async function send(message, sending) {
     let completed = false;
+    let compacted = false;
     const current = session;
     setGenerating(true);
     const { signal } = controller;
@@ -947,9 +995,14 @@
       if (current !== session) return;
       history = [...messages, { role: 'assistant', content: full(answer) }];
       updateContext();
-      completed = true;
       // The server also caps a request at 200 messages.
-      if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) await compact();
+      if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) {
+        compacted = await compact();
+        if (signal.aborted) throw new Error('stopped');
+        if (compacted) await followUpAfterCompaction(current);
+        if (signal.aborted) throw new Error('stopped');
+      }
+      completed = true;
     } catch (error) {
       window.clearTimeout(typing);
       if (current !== session) return;
@@ -957,8 +1010,12 @@
       if (signal.aborted) {
         if (steering) {
           // Keep the interrupted turn so the next message can redirect it.
-          history = [...messages, { role: 'assistant', content: full(shown) || '(interrupted)' }];
+          if (!compacted) history = [...messages, { role: 'assistant', content: full(shown) || '(interrupted)' }];
           if (!shown) replyNode.remove();
+          updateContext();
+          return;
+        }
+        if (compacted) {
           updateContext();
           return;
         }
