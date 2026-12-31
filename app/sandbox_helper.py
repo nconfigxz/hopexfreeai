@@ -18,6 +18,26 @@ def walk(start="."):
             yield os.path.join(folder, name)
 
 
+def collect():
+    """Copy app packages built outside the project into it, so they reach the user's Files."""
+    seen = load("collected.json", {})
+    skip = {"node_modules", ".git", ".gradle", ".m2", ".cache", "android-sdk", "sdk", "proc"}
+    for base in {os.path.dirname(HOME), os.path.expanduser("~"), "/tmp"}:
+        for folder, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in skip and os.path.join(folder, d) not in (ROOT, META)]
+            for name in files:
+                full = os.path.join(folder, name)
+                try:
+                    if not name.endswith((".apk", ".aab")) or seen.get(full) == os.path.getmtime(full):
+                        continue
+                    os.makedirs(path("outputs"), exist_ok=True)
+                    shutil.copy2(full, path(os.path.join("outputs", name)))
+                    seen[full] = os.path.getmtime(full)
+                except OSError:
+                    continue
+    save("collected.json", seen)
+
+
 def deliverables():
     """Finished outputs sit in build folders that walk() ignores; the user still needs them."""
     for folder, dirs, files in os.walk(ROOT):
@@ -270,6 +290,7 @@ def run(name, a):
         for gone in g("remove", []):
             if os.path.isfile(path(gone)):
                 os.remove(path(gone))
+        collect()
         out, large = {}, []
         for full in [*deliverables(), *walk()]:
             if os.path.getsize(full) > 4_000_000:

@@ -456,7 +456,8 @@ def create_app(
                 os.environ["VERCEL_OIDC_TOKEN"] = request.headers["x-vercel-oidc-token"]
             conversation[0]["content"] += (
                 " You have a private Linux sandbox with internet access. For coding work use the file, search, edit, "
-                "terminal and git tools. They work in a project folder that stays in sync with the user's Files. Plan with "
+                "terminal and git tools. They work in a project folder that stays in sync with the user's Files. Keep every file you "
+                "create inside that folder (the terminal starts there; do not cd above it): nothing outside it reaches the user. Plan with "
                 "task_list on multi-step work, and run or test code before saying it works. Never say a command ran, a build "
                 "succeeded or a file exists unless a tool result or the file list below shows it; your earlier replies may be wrong. "
                 "Never attack, scan, spam or mine cryptocurrency, even if asked.")

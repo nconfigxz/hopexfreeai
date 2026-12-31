@@ -997,26 +997,25 @@
     updateContext(messages);
     let work = null;
     let answer = '';
-    let queue = [];
     let typing = null;
     let shown = '';
     let finalizing = false;
     let notes = []; // commentary already moved into the steps
     const full = (last) => [...notes, last].filter(Boolean).join('\n\n');
+    // Draw what has arrived, at most once per frame. No artificial typing delay.
     const type = () => {
       const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
-      shown += queue.splice(0, Math.min(4, queue.length)).join('');
+      typing = null;
+      shown = answer;
       replyNode.classList.remove('is-waiting');
       render(replyNode, shown);
       updateContext([...messages, { role: 'assistant', content: full(shown) }]);
       if (stick) scrollDown();
-      typing = queue.length ? window.setTimeout(type, 30) : null;
     };
     // Stop keeps what has been shown so far.
     signal.addEventListener('abort', () => {
-      window.clearTimeout(typing);
+      window.cancelAnimationFrame(typing);
       typing = null;
-      queue = [];
       if (answer) {
         shown = answer;
         render(replyNode, shown);
@@ -1027,8 +1026,7 @@
       await request(messages, effort, (text) => {
         // Type it live in the reply; a following step moves it into the work list.
         answer += text;
-        queue.push(...Array.from(text));
-        if (typing === null) type();
+        if (typing === null) typing = window.requestAnimationFrame(type);
       }, (step) => {
         if (step.name === 'writing' || (effort === 'off' && (step.name === 'thinking' || step.name === 'reading'))) return;
         work = work || createWork(replyNode);
@@ -1037,9 +1035,8 @@
           work.commitComment();
           notes.push(answer);
           answer = '';
-          window.clearTimeout(typing);
+          window.cancelAnimationFrame(typing);
           typing = null;
-          queue = [];
           shown = '';
           replyNode.classList.remove('md');
           replyNode.replaceChildren();
@@ -1049,7 +1046,8 @@
       }, (value) => { trace = value; });
       finalizing = true;
       work?.clearComment();
-      while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
+      window.cancelAnimationFrame(typing);
+      typing = null;
       if (signal.aborted) throw new Error('stopped');
       if (!answer.trim()) throw new Error('No response. Try again.');
       if (answer) render(replyNode, answer);
@@ -1068,7 +1066,7 @@
       }
       completed = true;
     } catch (error) {
-      window.clearTimeout(typing);
+      window.cancelAnimationFrame(typing);
       if (current !== session) return;
       updateContext();
       if (signal.aborted) {
