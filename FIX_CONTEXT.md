@@ -19,7 +19,7 @@ Do not infer from the `writing` step alone whether text is commentary, because s
 ## Validation
 - `node --check app/static/site.js`, `python -m compileall -q app migrations tests`, `python -m py_compile capture_real_ui.py`, and `git diff --check`: passed.
 - Playwright drove the actual repository `/test` page in Chromium with only `/api/test` stubbed. Both ordered SSE cases passed: commentary appears in the open trace while the response bubble is empty, remains there after tool handoff, and only final text appears in the assistant response; the no-tool case removes the provisional trace note and displays only its final answer.
-- After pushing, the refreshed video uses repository HTML, CSS, and JavaScript with a deterministic `/api/test` stub. Verify the finished MP4 with `ffprobe` and review active/final frames.
+- After the code push, the refreshed video used repository HTML, CSS, and JavaScript with only `/api/test` stubbed. `ffprobe`: H.264, 800×600, 16 fps, 8.0 seconds, silent, 31,254 bytes. Reviewed the 1.4-second active frame (open Working trace, commentary there, empty answer) and 5.5-second completed frame (trace collapsed, final answer only).
 - `make test` was not run because `pytest` is unavailable in this environment.
 
 ## Open issues
