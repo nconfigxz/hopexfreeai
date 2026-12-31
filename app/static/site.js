@@ -955,6 +955,7 @@
     const type = () => {
       const stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
       shown += queue.splice(0, Math.min(4, queue.length)).join('');
+      replyNode.classList.remove('is-waiting');
       render(replyNode, shown);
       updateContext([...messages, { role: 'assistant', content: full(shown) }]);
       if (stick) scrollDown();
@@ -965,17 +966,17 @@
       window.clearTimeout(typing);
       typing = null;
       queue = [];
-      if (answer && !finalizing) {
-        work?.commitComment();
-        notes.push(answer);
-        answer = '';
+      if (answer) {
+        shown = answer;
+        render(replyNode, shown);
       }
     });
     try {
       await request(messages, effort, (text) => {
+        // Type it live in the reply; a following step moves it into the work list.
         answer += text;
-        if (work) work.comment(answer);
-        updateContext([...messages, { role: 'assistant', content: full(answer) }]);
+        queue.push(...Array.from(text));
+        if (typing === null) type();
       }, (step) => {
         if (step.name === 'writing' || (effort === 'off' && (step.name === 'thinking' || step.name === 'reading'))) return;
         work = work || createWork(replyNode);
@@ -988,15 +989,13 @@
           typing = null;
           queue = [];
           shown = '';
+          replyNode.classList.remove('md');
+          replyNode.replaceChildren();
         }
         work.step(step);
       });
       finalizing = true;
       work?.clearComment();
-      if (answer) {
-        queue.push(...Array.from(answer));
-        if (typing === null && queue.length) type();
-      }
       while (typing !== null && !signal.aborted) await new Promise((done) => window.setTimeout(done, 30));
       if (signal.aborted) throw new Error('stopped');
       if (!answer.trim()) throw new Error('No response. Try again.');
