@@ -1,41 +1,62 @@
-// File attachments: text is extracted in the browser and sent with the message.
+// File attachments through the + button: text is extracted in the browser and sent with the message.
 (() => {
   const byId = (id) => document.getElementById(id);
   const composer = byId('composer');
   const messageNode = byId('message');
   const attachButton = byId('attach');
   const imageInput = byId('image-input');
+  const chat = byId('chat');
+  const queueNode = byId('queue');
   const MAX_FILE = 20e6; // bytes per picked file
   const MAX_TEXT = 300000; // characters per message
   const MAX_ENTRY = 10e6; // unpacked bytes per archive entry
   const MAX_UNPACKED = 50e6;
   const MAX_ENTRIES = 200;
+  const MARK = '\n\n\u2063Attached files\u2063\n';
   let docs = [];
   let busy = 0;
   let session = 0;
 
   const list = document.createElement('div');
-  list.className = 'queue';
+  list.className = 'attachment';
   list.hidden = true;
   const status = document.createElement('small');
   status.setAttribute('role', 'status');
-  composer.prepend(list, status);
+  byId('attachment').after(list, status);
+
+  // Square tile in the same size as the image thumbnails.
+  function tile(name) {
+    const node = document.createElement('div');
+    node.className = 'chat-attachment';
+    node.title = name;
+    Object.assign(node.style, {
+      display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center',
+      width: '56px', height: '56px', padding: '3px', overflow: 'hidden', background: '#f2f2f2',
+      border: '1px solid #e8e8e8', color: '#111',
+    });
+    const type = document.createElement('b');
+    type.textContent = name.includes('.') ? name.split('.').pop().slice(0, 4).toUpperCase() : 'FILE';
+    type.style.fontSize = '12px';
+    const label = document.createElement('span');
+    label.textContent = name;
+    Object.assign(label.style, { width: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', textAlign: 'center', fontSize: '9px', color: '#666' });
+    node.append(type, label);
+    return node;
+  }
 
   function draw() {
     list.hidden = !docs.length;
     list.replaceChildren(...docs.map((doc) => {
-      const row = document.createElement('div');
-      row.className = 'queue-item';
-      const label = document.createElement('span');
-      label.textContent = doc.name;
+      const item = document.createElement('div');
+      item.className = 'attachment-item';
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'icon-button';
       remove.setAttribute('aria-label', `Remove ${doc.name}`);
       remove.textContent = '\u00d7';
       remove.addEventListener('click', () => { docs = docs.filter((d) => d !== doc); draw(); });
-      row.append(label, remove);
-      return row;
+      item.append(tile(doc.name), remove);
+      return item;
     }));
   }
 
@@ -236,15 +257,7 @@
 
   async function add(files) {
     const current = session;
-    // Images and videos go through the chat's existing media handling.
-    const media = files.filter(isMedia);
-    if (media.length) {
-      const transfer = new DataTransfer();
-      media.forEach((file) => transfer.items.add(file));
-      imageInput.files = transfer.files;
-      imageInput.dispatchEvent(new Event('change'));
-    }
-    for (const file of files.filter((f) => !isMedia(f))) {
+    for (const file of files) {
       busy += 1;
       status.textContent = `Reading ${file.name}\u2026`;
       try {
@@ -267,30 +280,35 @@
     }
   }
 
-  const picker = document.createElement('input');
-  picker.type = 'file';
-  picker.multiple = true;
-  picker.hidden = true;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'icon-button';
-  button.title = 'Add file';
-  button.setAttribute('aria-label', 'Add file');
-  button.textContent = '\ud83d\udcce';
-  button.addEventListener('click', () => picker.click());
-  picker.addEventListener('change', () => {
-    const picked = Array.from(picker.files);
-    picker.value = '';
-    add(picked);
-  });
-  attachButton.after(button, picker);
+  function setMedia(files) {
+    const transfer = new DataTransfer();
+    files.forEach((file) => transfer.items.add(file));
+    imageInput.files = transfer.files;
+  }
+
+  // The + button accepts everything.
+  imageInput.removeAttribute('accept');
+  attachButton.title = 'Add files';
+  attachButton.setAttribute('aria-label', 'Add files');
+
+  // Runs before the chat's handler: take the documents and leave it the images and videos.
+  document.addEventListener('change', (event) => {
+    if (event.target !== imageInput) return;
+    const picked = Array.from(imageInput.files);
+    const others = picked.filter((file) => !isMedia(file));
+    if (!others.length) return;
+    setMedia(picked.filter(isMedia));
+    add(others);
+  }, true);
 
   for (const type of ['dragover', 'drop', 'paste']) {
     composer.addEventListener(type, (event) => {
       const data = event.clipboardData || event.dataTransfer;
       if (!data?.types.includes('Files')) return;
       event.preventDefault();
-      if (type !== 'dragover') add(Array.from(data.files));
+      if (type === 'dragover') return;
+      setMedia(Array.from(data.files));
+      imageInput.dispatchEvent(new Event('change', { bubbles: true }));
     });
   }
 
@@ -304,12 +322,35 @@
       return;
     }
     if (!docs.length) return;
-    const attached = docs.map((d) => `Attached file: ${d.name}\n\`\`\`\`\n${d.text}\n\`\`\`\``).join('\n\n');
-    messageNode.value = `${messageNode.value.trim() || 'Review the attached files.'}\n\n${attached}`;
+    const attached = docs.map((d) => `\u2063file: ${d.name}\n\`\`\`\`\n${d.text}\n\`\`\`\``).join('\n\n');
+    messageNode.value = `${messageNode.value.trim() || 'Review the attached files.'}${MARK}${attached}`;
     docs = [];
     status.textContent = '';
     draw();
   }, true);
+
+  // Show file tiles instead of the file text in sent and queued messages.
+  new MutationObserver((changes) => {
+    for (const node of changes.flatMap((change) => Array.from(change.addedNodes))) {
+      if (!node.classList?.contains('chat-user') || !node.textContent.includes(MARK)) continue;
+      const [message, attached] = node.textContent.split(MARK);
+      let row = node.previousElementSibling;
+      if (!row?.classList.contains('chat-attachments')) {
+        row = document.createElement('div');
+        row.className = 'chat-attachments';
+        node.before(row);
+      }
+      for (const match of attached.matchAll(/^\u2063file: (.+)$/gm)) row.appendChild(tile(match[1]));
+      node.textContent = message;
+      chat.scrollTop = chat.scrollHeight;
+    }
+  }).observe(chat, { childList: true });
+
+  new MutationObserver(() => {
+    for (const label of queueNode.querySelectorAll('span')) {
+      if (label.textContent.includes(MARK)) label.textContent = `[files] ${label.textContent.split(MARK)[0]}`;
+    }
+  }).observe(queueNode, { childList: true });
 
   window.addEventListener('pagehide', () => {
     session += 1;
