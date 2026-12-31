@@ -8,7 +8,8 @@ When the real context threshold is reached after a completed assistant turn, the
 ## Files changed
 - `app/static/site.js`
 - `FIX_CONTEXT.md` (this context note)
-- Local recordings `hopexfreeai-context-compaction-demo.mp4` and `hopexfreeai-fix-demo.mp4` predate this follow-up behavior. A new recording showing the generated post-compaction response is still pending after push.
+- `hopexfreeai-compaction-followup-demo.mp4` is the new local post-push recording of the repository `/test` UI; it is not committed to GitHub.
+- Earlier local recordings `hopexfreeai-context-compaction-demo.mp4` and `hopexfreeai-fix-demo.mp4` predate the generated follow-up behavior.
 
 ## Key code landmarks
 - `app/static/site.js:648-682`: visible tool-step labels and formatting; no visible title mapping for `writing`.
@@ -23,8 +24,10 @@ When the real context threshold is reached after a completed assistant turn, the
 - `node --check app/static/site.js`, `python3 -m py_compile compaction_followup_demo.py`, and `git diff --check`: passed.
 - Playwright exercised repository `/test` HTML, CSS, and JavaScript with deterministic `/api/test` responses. Assertions verified the original answer, full meter and `Compacting` state, one summary request, a second follow-up request, the generated follow-up assistant response, meter reset, `Compacted` divider, and absence of both writing-step labels.
 - The browser harness stubs only `/api/test` to make timing and expected model text repeatable; production client logic makes both summary and follow-up requests through that endpoint. This validates client integration and compaction, not live-model summary/follow-up quality.
+- `hopexfreeai-compaction-followup-demo.mp4` is H.264, 800×600, 16 fps, 10 seconds, silent, 30,092 bytes. The visually reviewed 2.0-second frame shows `1048.9k / 1M`, a full bar, and `Compacting`; the 7.5-second frame shows `203 / 1M`, `Compacted`, and the separate generated follow-up: “The earlier exchange has been condensed into a shorter context. I can continue from here.”
+- Implementation commit `14a2d17` is pushed to `origin/main`.
 - `make test` remains unrun because `pytest` is unavailable in this environment.
 
 ## Open issues
-- The new post-compaction recording and its visual review are pending after the code push.
+- Live-model summary and follow-up quality is not evaluated by the deterministic recording; the real client request path and history compaction are exercised.
 - The Python pytest suite remains unverified because `pytest` is unavailable. No server stream format or production context threshold was changed.
