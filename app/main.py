@@ -639,7 +639,8 @@ def create_app(
                                     ok, result = await sandbox_tool(call["name"], args, workspace)
                             else:
                                 ok, result = await run_tool(call["name"], args, file_store=file_store, allowed_file_ids=allowed_file_ids, workspace_id=workspace)
-                        yield event({"step": {**step, "status": "done" if ok else "failed"}})
+                        shown_output = {"output": str(result)[-4000:]} if call["name"] in CODING_NAMES else {}
+                        yield event({"step": {**step, **shown_output, "status": "done" if ok else "failed"}})
                         if call["name"] == "web_search" and ok:
                             # Read the best three results at once, each shown as its own step.
                             reads = [{"id": f"{step['id']}:{n}", "name": "web_fetch", "detail": url[:200], "url": url}

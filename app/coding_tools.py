@@ -33,6 +33,7 @@ _SPECS = {
     "start_job": ("Start a background command, such as a server on port 3000", "command"),
     "list_jobs": ("List background jobs", ""),
     "job_logs": ("Read a job's output", "job"),
+    "wait_job": ("Wait up to 100 seconds for a job to finish; call again if it is still running", "job"),
     "stop_job": ("Stop a job", "job"),
     "run_tests": ("Run the tests", "command?"),
     "lint": ("Lint the project", ""),

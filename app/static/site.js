@@ -340,7 +340,8 @@
   const maxAttachedChars = 4100000; // all attachments share one request
   const contextLimit = 1048576; // estimated tokens per web chat
   const maxOutput = 131072; // model maximum output tokens per reply
-  let history = []; // memory only, so leaving the page ends the chat
+  let history = []; // also kept in this browser, so a reload keeps the chat
+  const CHAT_KEY = 'hope-chat';
   let files = []; // data URLs waiting to be sent
   let session = 0;
   let controller = null; // set while a reply is being generated
@@ -446,7 +447,32 @@
     return total;
   }
 
+  // Images and video are too large for browser storage, so only their text is kept.
+  function saveChat() {
+    if (!history.length) return;
+    let items = history.map((item) => (Array.isArray(item.content)
+      ? { ...item, content: `${item.content[0].text} [earlier attachment]` } : item));
+    try {
+      try { localStorage.setItem(CHAT_KEY, JSON.stringify(items)); } catch {
+        items = items.map(({ role, content }) => ({ role, content }));
+        localStorage.setItem(CHAT_KEY, JSON.stringify(items));
+      }
+    } catch { /* storage blocked or full */ }
+  }
+
+  function restoreChat() {
+    if (history.length) return;
+    try { history = JSON.parse(localStorage.getItem(CHAT_KEY)) || []; } catch { history = []; }
+    if (!history.length) return;
+    for (const { role, content } of history) {
+      const node = addNode(role === 'user' ? 'chat-user' : 'chat-reply', role === 'user' ? content : '');
+      if (role !== 'user') render(node, content);
+    }
+    updateContext();
+  }
+
   function updateContext(messages = history) {
+    if (messages === history) saveChat();
     const percent = Math.min(100, Math.ceil((estimate(messages) / contextLimit) * 100));
     contextBar.value = percent;
     const short = (count) => (count < 1000 ? String(count) : `${Number((count / 1000).toFixed(1))}k`);
@@ -698,6 +724,7 @@
     start_job: { running: 'Starting a job', done: 'Started a job' },
     list_jobs: { running: 'Checking jobs', done: 'Checked jobs' },
     job_logs: { running: 'Reading logs', done: 'Read logs' },
+    wait_job: { running: 'Waiting for a job', done: 'Waited for a job' },
     stop_job: { running: 'Stopping a job', done: 'Stopped a job' },
     run_tests: { running: 'Running tests', done: 'Ran tests' },
     lint: { running: 'Linting', done: 'Linted' },
@@ -759,7 +786,7 @@
     toggle.addEventListener('click', () => open(!root.classList.contains('is-open')));
     chat.insertBefore(root, before);
     return {
-      step({ id, name, detail, status = 'running' }) {
+      step({ id, name, detail, output, status = 'running' }) {
         let entry = items.get(id);
         if (!entry) {
           const item = document.createElement('li');
@@ -778,6 +805,15 @@
           scrollDown();
         }
         setStatus(entry, status);
+        if (output) {
+          const box = document.createElement('details');
+          const summary = document.createElement('summary');
+          const text = document.createElement('pre');
+          summary.textContent = 'Output';
+          text.textContent = output;
+          box.append(summary, text);
+          entry.item.appendChild(box);
+        }
       },
       // Keep an undecided text segment in Work until the stream proves it is the final answer.
       comment(text) {
@@ -1103,6 +1139,15 @@
       }
     }
   }
+
+  byId('new-chat').addEventListener('click', () => {
+    controller?.abort();
+    history = [];
+    try { localStorage.removeItem(CHAT_KEY); } catch { /* storage blocked */ }
+    location.reload();
+  });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) restoreChat(); });
+  window.setTimeout(restoreChat, 0); // after the other scripts have attached
 
   window.addEventListener('pagehide', () => {
     session += 1;

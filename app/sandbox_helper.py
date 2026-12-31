@@ -1,5 +1,5 @@
 """Runs inside the sandbox: python3 tool.py <name>, JSON arguments on stdin."""
-import fnmatch, hashlib, json, os, re, shutil, signal, subprocess, sys, urllib.request, zipfile
+import fnmatch, hashlib, json, os, re, shutil, signal, subprocess, sys, time, urllib.request, zipfile
 
 HOME = os.environ.get("HOPE_HOME", "/vercel/sandbox")
 ROOT = os.path.join(HOME, "project")
@@ -232,18 +232,30 @@ def run(name, a):
         jobs = load("jobs.json", [])
         log = os.path.join(META, f"job{len(jobs) + 1}.log")
         with open(log, "w") as handle:
-            process = subprocess.Popen(["bash", "-lc", g("command")], cwd=ROOT, stdout=handle, stderr=handle,
+            process = subprocess.Popen(["bash", "-lc", f"(\n{g('command')}\n)\necho $? > {quote(log + '.exit')}"], cwd=ROOT, stdout=handle, stderr=handle,
                                        stdin=subprocess.DEVNULL, start_new_session=True)
         jobs.append({"id": len(jobs) + 1, "pid": process.pid, "command": g("command"), "log": log})
         save("jobs.json", jobs)
         return f"Started job {len(jobs)}."
-    if name in ("list_jobs", "job_logs", "stop_job"):
+    if name in ("list_jobs", "job_logs", "stop_job", "wait_job"):
         jobs = load("jobs.json", [])
         if name == "list_jobs":
             return "\n".join(f"{j['id']}: {j['command']} ({'running' if os.path.exists('/proc/%d' % j['pid']) else 'ended'})" for j in jobs) or "No jobs."
         job = next((j for j in jobs if str(j["id"]) == str(g("job"))), None)
         if not job:
             raise RuntimeError("No such job.")
+        if name == "wait_job":
+            done = job["log"] + ".exit"
+            end = time.time() + 100
+            while not os.path.exists(done) and time.time() < end:
+                time.sleep(2)
+            tail = open(job["log"], errors="replace").read()[-8000:]
+            if not os.path.exists(done):
+                return f"Still running.\n{tail}"
+            code = open(done).read().strip()
+            if code != "0":
+                raise RuntimeError(f"Job failed with exit code {code}\n{tail}")
+            return f"Job finished successfully.\n{tail}"
         if name == "job_logs":
             return open(job["log"], errors="replace").read()[-20000:] or "No output yet."
         try:
