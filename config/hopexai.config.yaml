@@ -20,14 +20,14 @@ providers:
       effort_map:
         minimal: low
         low: low
-        medium: medium
+        medium: low
         xhigh: high
         max: high
         high: high
         extra_high: high
         maximum: high
     base_urls:
-      - url: https://0vai.vercel.app/api/v1
+      - url: https://0vai.vercel.app/v1
         api_keys:
           - void_sk_50lw4040at9r39wzja3jefib
         api_format: openai_chat
