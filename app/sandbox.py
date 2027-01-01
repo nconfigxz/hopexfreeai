@@ -57,14 +57,15 @@ async def allow(workspace: str, ip: str, store) -> str | None:
     return None
 
 
-async def image(path: str, workspace: str, store) -> str:
+async def image(path: str, workspace: str, store=None) -> str:
     """A picture from the project as a data URL the model can look at."""
     kinds = {"png": "png", "jpg": "jpeg", "jpeg": "jpeg", "webp": "webp", "gif": "gif"}
     kind = kinds.get(path.rsplit(".", 1)[-1].lower())
     if not kind:
         raise ValueError("Only png, jpg, webp or gif images can be viewed. Convert it first.")
     box = await start(workspace)
-    await pull(box, store, workspace)
+    if store is not None:
+        await pull(box, store, workspace)
     full = path if path.startswith("/") else f"{HOME}/project/{path}"
     data = await _bytes(box, full)
     if len(data) > 3_000_000:
@@ -163,11 +164,14 @@ async def _store_changes(box, store, workspace: str, state: dict, report: dict) 
         await store.delete(state.pop(name)[0], workspace)
 
 
-async def tool(name: str, args: dict, workspace: str, store) -> tuple[bool, str]:
+async def tool(name: str, args: dict, workspace: str, store=None) -> tuple[bool, str]:
     box = await start(workspace)
     if name == "preview_url":
         url = next((route.url for route in box.routes if route.port == 3000), None)
         return bool(url), url or "No preview port on this sandbox."
+    if store is None:
+        # The sandbox keeps its own persistent project folder; browser Files are separate.
+        return await _call(box, name, args)
     state = await pull(box, store, workspace)
     ok, output = await _call(box, name, args)
     try:

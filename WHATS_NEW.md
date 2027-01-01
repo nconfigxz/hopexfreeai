@@ -23,7 +23,7 @@ This session moved `/test` Files and Skills to a local-first browser model, remo
   - `POST /api/skills/import` (raw ZIP body)
 - Mixed turns containing server and local tool calls preserve call order when the browser splices results. `bridge_carried()` keeps images intact while trimming oversized tool results for transfer.
 - Text/code reads and writes happen in the browser. PDF, Office, and ZIP extraction uses the stateless extract endpoint. Model file writes are saved directly to local Files.
-- Sandbox/coding tools are disabled in `/api/test` and removed from the `/test` model tool list and prompt.
+- Linux and coding tools are restored in `/api/test` when `vercel_runtime` is enabled and the conversation looks like coding/file work (`wants_coding`). The model gets `CODING_TOOLS` (`terminal`, `run_code`, file/search/edit, git, job, preview, image-viewing tools) and the Vercel Sandbox execution path, including the `linux` boot step. The sandbox keeps its own persistent project folder and no longer syncs through Vercel Blob; browser Files remain local and separate, managed by the `file_*`/skill tools.
 
 ## Image description fix
 

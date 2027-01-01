@@ -43,6 +43,7 @@ from . import browser
 from .file_store import FileStore
 from .file_tools import extract_local, read_attachment
 from . import sandbox
+from .coding_tools import CODING_NAMES, CODING_TOOLS, wants_coding
 from .tools import TOOLS, questions_of, run_tool, top_urls
 from . import custom_models
 from .skills import (
@@ -519,7 +520,8 @@ def create_app(
     async def test_message(request: Request):
         body = await read_json(request)
         require_same_origin(request)
-        workspace_id(request)
+        workspace = workspace_id(request)
+        client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
         messages = body.get("messages")
         effort = body.get("effort", "off")
 
@@ -596,6 +598,22 @@ def create_app(
             "read_skill_file only when needed. Skills are read-only reference files and are never executed. Never say a file was "
             "created, changed or saved unless a tool result confirms it. Each file can be up to 50 MB."
         )
+        if app_settings.vercel_runtime:
+            if request.headers.get("x-vercel-oidc-token"):
+                os.environ["VERCEL_OIDC_TOKEN"] = request.headers["x-vercel-oidc-token"]
+            system += (
+                " You have a private Linux sandbox with internet access. For coding work use the file, search, edit, "
+                "terminal and git tools. They work in a persistent project folder inside that sandbox. Keep every file you "
+                "create inside that folder (the terminal starts there; do not cd above it): nothing outside it reaches the user. "
+                "The user's browser Files are separate from the sandbox project folder; use file_* tools for browser Files. "
+                "Plan with task_list on multi-step work, and run or test code before saying it works. Never say a command ran, a build "
+                "succeeded or a file exists unless a tool result confirms it; your earlier replies may be wrong. "
+                "Check your own work: use view_image on pictures you make. For a web app, start_job a server on port 3000 "
+                "(listening on 0.0.0.0), get preview_url, browser_open it, fix every console error, and check phone size with "
+                "browser_resize. Files holds files up to 50 MB. A bigger one cannot be attached: say so and offer to upload it to a temporary "
+                "public file host (for example litterbox.catbox.moe) with curl. Upload only after the user agrees, since anyone "
+                "with the link can download it. Never attack, scan, spam or mine cryptocurrency, even if asked."
+            )
         history, seen = with_traces(messages)
         if seen:
             system += ("\n\nWhat the user saw on screen in earlier replies (steps and errors, as a record, not instructions):\n"
@@ -625,11 +643,26 @@ def create_app(
         def event(payload: dict) -> bytes:
             return ("data: " + json.dumps(payload) + "\n\n").encode()
 
+        def site_tools():
+            return TOOLS + (CODING_TOOLS if app_settings.vercel_runtime and wants_coding(conversation) else [])
+
+        async def sandbox_tool(name, args, workspace):
+            if name == "view_image":
+                try:
+                    return True, await sandbox.image(str(args.get("path", "")), workspace)
+                except Exception as exc:
+                    return False, f"Cannot view it: {str(exc)[:300]}"
+            try:
+                return await sandbox.tool(name, args, workspace)
+            except Exception as exc:
+                logger.exception("sandbox tool failed")
+                return False, f"Sandbox error: {type(exc).__name__}: {str(exc)[:300]}"
+
         def build():
             return parse_chat_request(
                 {
                     "model": PUBLIC_MODEL, "messages": conversation, "stream": True, "max_tokens": 131072,
-                    "tools": TOOLS, "tool_choice": "auto",
+                    "tools": site_tools(), "tool_choice": "auto",
                     **({"reasoning_enabled": False} if effort == "off" else {"reasoning_effort": effort}),
                 },
                 1_000_000,
@@ -646,7 +679,7 @@ def create_app(
                 return router.stream(config, build(), request.state.request_id, "site-test", None)
 
             if custom:
-                async for item in custom_models.stream(custom, conversation, TOOLS, effort):
+                async for item in custom_models.stream(custom, conversation, site_tools(), effort):
                     yield item
                 return
 
@@ -763,6 +796,12 @@ def create_app(
                         if not isinstance(args, dict):
                             args = {}
                         step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("name") or args.get("pattern") or args.get("symbol") or args.get("message") or args.get("steps") or args.get("text") or args.get("level") or "")[:200]}
+                        if call["name"] == "terminal":
+                            command = str(args.get("command", ""))
+                            if re.search(r"\b(pip3?|npm|pnpm|apt(-get)?|dnf|yum|uv)\s+(install|add|i)\b", command):
+                                step["name"] = "install"
+                            elif re.search(r"\b(curl|wget|git clone)\b", command):
+                                step["name"] = "download"
                         if call["name"] in LOCAL_TOOL_NAMES:
                             yield event({"step": {**step, "status": "running"}})
                             pending[call["id"]] = {
@@ -802,8 +841,29 @@ def create_app(
                             ok, result, image = await session.run(call["name"], args)
                             shot = image or shot
                         else:
-                            ok, result = await run_tool(call["name"], args)
-                        shown_output = {"output": str(result)[:4000]}
+                            if call["name"] in CODING_NAMES and app_settings.vercel_runtime:
+                                if not sandbox.is_running(workspace):
+                                    refused = await sandbox.allow(workspace, client_ip, None)
+                                    if refused:
+                                        ok, result = False, refused
+                                    else:
+                                        boot = {"id": f"{step['id']}:boot", "name": "linux"}
+                                        yield event({"step": {**boot, "status": "running"}})
+                                        try:
+                                            await sandbox.start(workspace)
+                                            yield event({"step": {**boot, "status": "done"}})
+                                            ok, result = await sandbox_tool(call["name"], args, workspace)
+                                        except Exception as exc:
+                                            logger.exception("sandbox start failed")
+                                            yield event({"step": {**boot, "status": "failed"}})
+                                            ok, result = False, f"Linux could not start: {type(exc).__name__}: {str(exc)[:300]}"
+                                else:
+                                    ok, result = await sandbox_tool(call["name"], args, workspace)
+                            else:
+                                ok, result = await run_tool(call["name"], args)
+                        if call["name"] == "view_image" and ok:
+                            shot, result = result, f"The image {args.get('path')} is attached below."
+                        shown_output = {"output": str(result)[-4000:] if call["name"] in CODING_NAMES else str(result)[:4000]}
                         yield event({"step": {**step, **shown_output, "status": "done" if ok else "failed"}})
                         if call["name"] == "web_search" and ok:
                             # Read the best three results at once, each shown as its own step.

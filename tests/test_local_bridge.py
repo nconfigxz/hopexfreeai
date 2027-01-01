@@ -276,6 +276,49 @@ async def test_install_skill_creates_browser_payload_then_resumes(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_coding_tools_restore_linux_sandbox_path_without_blob_sync(tmp_path, monkeypatch):
+    provider = ScriptedProvider([
+        tool_call_stream([{"id": "call_term", "name": "terminal", "arguments": {"command": "uname -s"}}]),
+        text_stream("Linux."),
+    ])
+    calls = []
+
+    async def fake_allow(workspace, ip, store):
+        calls.append(("allow", workspace, ip, store))
+        return None
+
+    async def fake_start(workspace):
+        calls.append(("start", workspace))
+        return object()
+
+    def fake_is_running(workspace):
+        return False
+
+    async def fake_tool(name, args, workspace, store=None):
+        calls.append(("tool", name, args, workspace, store))
+        return True, "Linux\n"
+
+    monkeypatch.setattr("app.sandbox.allow", fake_allow)
+    monkeypatch.setattr("app.sandbox.start", fake_start)
+    monkeypatch.setattr("app.sandbox.is_running", fake_is_running)
+    monkeypatch.setattr("app.sandbox.tool", fake_tool)
+    async with make_env(tmp_path, provider, vercel_runtime=True) as env:
+        client = env["client"]
+        payload = {"messages": [{"role": "user", "content": "Use the Linux terminal to check uname"}], "effort": "off"}
+        response = await client.post("/api/test", headers=HEADERS, json=payload)
+        assert response.status_code == 200, response.text
+        events = events_of(response)
+        step_names = [event["step"]["name"] for event in events if "step" in event]
+        assert "linux" in step_names
+        assert any(name in {"terminal", "install", "download"} for name in step_names)
+        exported = [tool["function"]["name"] for tool in provider.upstream_chats[0]["tools"]]
+        assert "terminal" in exported and "run_code" in exported and "git_clone" in exported
+        assert any(event.get("choices", [{}])[0].get("delta", {}).get("content") == "Linux." for event in events)
+        assert any(call[0] == "allow" and call[3] is None for call in calls)
+        assert any(call[0] == "tool" and call[1] == "terminal" and call[4] is None for call in calls)
+
+
+@pytest.mark.asyncio
 async def test_import_extract_routes_are_stateless_and_validated(tmp_path):
     async with make_env(tmp_path) as env:
         client = env["client"]

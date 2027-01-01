@@ -268,3 +268,20 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 - `tests/test_workspace_store.py` has 3 pre-existing failures in untouched legacy Blob code; left unchanged to avoid unrelated edits.
 - Browser validation used a deterministic mock upstream, not a live third-party model; local image cap is 6 images / 3.2M chars per request.
 - Legacy `/api/files*` and workspace/sandbox code remain in the repo but `/test` no longer uses them.
+
+## Restored Vercel Linux sandbox and coding tools (2027-01-01)
+
+### Outcome
+- Fixed the accidental removal of `/test` Linux/coding capability in commit `ee8a444`. `app/main.py` now restores `CODING_TOOLS`, `CODING_NAMES`, `wants_coding`, the Vercel Sandbox prompt, `sandbox.allow`/`start`/`tool` execution, the `linux` boot step, `view_image` screenshot attachment, and terminal `install`/`download` step labels.
+- Coding tools load when `app_settings.vercel_runtime` is true and `wants_coding(conversation)` matches, same trigger behavior as before, for both provider and custom models.
+- To avoid reintroducing Vercel Blob usage, the sandbox now keeps its own persistent project folder. `app/sandbox.py` accepts `store=None`: `tool()` and `image()` skip `pull`/`push` sync when no store is passed, and `/api/test` passes `None` (daily quota `allow()` also uses in-memory counting). Browser Files stay in local IndexedDB and are managed by the existing local `file_*`/skill tools; the prompt now explicitly says browser Files are separate from the sandbox project folder.
+
+### Files changed
+- `app/main.py`: restored coding tool imports/list/execution and Linux prompt; passes `workspace` and `client_ip`; restored `view_image` shot handling and coding output tail truncation.
+- `app/sandbox.py`: optional `store=None` for `image()` and `tool()` so sandbox tools work without Blob sync.
+- `tests/test_local_bridge.py`: added regression test verifying terminal schema export, `linux` and tool steps, sandbox allow/tool calls, and no store sync under `vercel_runtime=True`.
+
+### Validation
+- `python3 -m py_compile app/main.py app/sandbox.py app/coding_tools.py`, `node --check app/static/site.js`, and `git diff --check`: passed.
+- Temporary venv: `tests/test_local_bridge.py tests/test_skills.py` 13 passed; suite excluding legacy `tests/test_workspace_store.py` 81 passed. The new regression test verifies `terminal`/`run_code`/`git_clone` schemas are sent, `linux` boot step and `terminal` step are emitted, sandbox allow/tool run with `store=None`, and the final reply streams.
+- Temporary venv removed after validation.
