@@ -752,13 +752,19 @@
   });
 
   const toolTitles = {
-    file_list: { running: 'Checking attached files', done: 'Checked attached files' },
+    file_list: { running: 'Checking files', done: 'Checked files' },
     file_read: { running: 'Reading full file', done: 'Read full file' },
     file_read_lines: { running: 'Reading file lines', done: 'Read file lines' },
     file_search: { running: 'Searching file', done: 'Searched file' },
+    file_view_image: { running: 'Viewing image', done: 'Viewed image' },
+    file_write: { running: 'Saving file', done: 'Saved file' },
     zip_list: { running: 'Listing ZIP contents', done: 'Listed ZIP contents' },
     zip_read: { running: 'Extracting ZIP file', done: 'Extracted ZIP file' },
     extract_zip: { running: 'Extracting ZIP file', done: 'Extracted ZIP file' },
+    use_skill: { running: 'Use skill', done: 'Use skill' },
+    read_skill_file: { running: 'Reading skill file', done: 'Read skill file' },
+    list_skills: { running: 'Checking skills', done: 'Checked skills' },
+    install_skill: { running: 'Installing skill', done: 'Installed skill' },
     deep_search: { running: 'Researching', done: 'Researched in depth' },
     browser_open: { running: 'Opening page', done: 'Opened page' },
     browser_screenshot: { running: 'Reading a shot', done: 'Read a shot' },
@@ -834,12 +840,18 @@
     return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
   }
 
-  function stepTitle(name, status, elapsed) {
+  function stepTitle(name, status, elapsed, detail) {
     if (name === 'thinking') {
       if (status === 'done') return `Thought for ${formatDuration(elapsed)}`;
       if (status === 'failed') return 'Thinking failed';
       if (status === 'stopped') return 'Thinking stopped';
       return 'Thinking';
+    }
+    if (name === 'use_skill') {
+      const label = detail ? `Use skill ${detail}` : 'Use skill';
+      if (status === 'failed') return `${label} failed`;
+      if (status === 'stopped') return `${label} stopped`;
+      return label;
     }
     const titles = toolTitles[name];
     const running = titles?.running || name;
@@ -866,7 +878,7 @@
     const setStatus = (entry, status) => {
       entry.item.dataset.status = status;
       const elapsed = Date.now() - entry.started;
-      entry.title.textContent = stepTitle(entry.name, status, elapsed);
+      entry.title.textContent = stepTitle(entry.name, status, elapsed, entry.detail);
     };
     toggle.addEventListener('click', () => open(!root.classList.contains('is-open')));
     chat.insertBefore(root, before);
@@ -883,11 +895,15 @@
             item.appendChild(info);
           }
           list.appendChild(item);
-          entry = { item, title, name, started: Date.now() };
+          entry = { item, title, name, detail, started: Date.now() };
           items.set(id, entry);
           if (root.classList.contains('is-running')) open(true);
           else this.resume();
           scrollDown();
+        } else if (detail && detail !== entry.detail) {
+          entry.detail = detail;
+          const info = entry.item.querySelector('small');
+          if (info) info.textContent = detail;
         }
         setStatus(entry, status);
         if (thought) {
@@ -957,8 +973,10 @@
   async function request(messages, effort, onText, onStep, onTrace, onAsk) {
     let resume = [];
     let page = '';
+    let localImages = [];
     for (;;) {
       let next = null;
+      let localCalls = null;
       // Only send what the chat endpoint reads. Steps power the restored UI; trace
       // and seen rebuild the model's earlier tool context on the server.
       const wire = messages.map(({ role, content, trace, seen }) => ({
@@ -967,10 +985,28 @@
         ...(Array.isArray(trace) && trace.length ? { trace } : {}),
         ...(typeof seen === 'string' && seen && { seen }),
       }));
+      let localFiles = [];
+      let localSkills = [];
+      let agentsMd = '';
+      if (window.hopeLocal) {
+        try {
+          [localFiles, localSkills, agentsMd] = await Promise.all([
+            window.hopeLocal.catalogFiles(),
+            window.hopeLocal.catalogSkills(),
+            window.hopeLocal.agentsMd(),
+          ]);
+        } catch { /* local storage unavailable; server still works without catalogs */ }
+      }
+      const payload = {
+        messages: wire, effort, resume, page,
+        files: localFiles, skills: localSkills, agents_md: agentsMd,
+        custom: window.hopeModel?.custom() || undefined,
+      };
+      if (localImages.length) payload.local_images = localImages;
       const response = await fetch('/api/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(window.hopeWorkspace?.headers?.() || {}) },
-        body: JSON.stringify({ messages: wire, effort, resume, page, custom: window.hopeModel?.custom() || undefined }),
+        body: JSON.stringify(payload),
         credentials: 'same-origin',
         signal: controller?.signal,
       });
@@ -994,13 +1030,71 @@
           if (data.step) onStep?.(data.step);
           if (data.trace) onTrace?.(data.trace);
           if (data.ask) onAsk?.(data.ask);
+          if (data.local) localCalls = data.local;
           if (data.resume) next = data;
           const text = data.choices?.[0]?.delta?.content;
           if (text) onText(text);
         }
       }
+      if (localCalls && next) {
+        // The browser owns Files and Skills: run these calls locally, then continue the same reply.
+        if (!window.hopeLocal) throw new Error('Local Files and Skills are unavailable in this browser.');
+        const shotText = 'Latest picture (browser screenshot or viewed image):';
+        const maxImages = 6;
+        const maxImageChars = 3200000;
+        const base = [];
+        const images = [];
+        let imageChars = 0;
+        for (const item of Array.isArray(next.resume) ? next.resume : []) {
+          const content = item?.content;
+          const url = Array.isArray(content) && content[0]?.text === shotText
+            && typeof content[1]?.image_url?.url === 'string' && content[1].image_url.url.startsWith('data:image/')
+            ? content[1].image_url.url : '';
+          if (url) {
+            // Carry earlier viewed images separately so the resume stays small and each image is sent once.
+            if (images.length < maxImages && imageChars + url.length <= maxImageChars) {
+              images.push(url);
+              imageChars += url.length;
+            }
+            base.push({ ...item, content: '(older screenshot removed)' });
+          } else {
+            base.push(item);
+          }
+        }
+        let inserted = 0;
+        for (const item of localCalls) {
+          if (controller?.signal.aborted) throw new Error('stopped');
+          const outcome = await window.hopeLocal.runTool(item.name, item.args || {}, item.payload);
+          const detail = item.detail ?? item.step?.detail ?? '';
+          let content = String(outcome.result ?? '');
+          if (outcome.image) {
+            if (images.length >= maxImages || imageChars + outcome.image.length > maxImageChars) {
+              content += '\n[This image was not attached because too many images were sent at once. Call file_view_image again for it on its own.]';
+            } else {
+              images.push(outcome.image);
+              imageChars += outcome.image.length;
+            }
+          }
+          onStep?.({
+            id: item.step_id || item.step?.id,
+            name: item.name,
+            detail,
+            output: content.slice(0, 4000),
+            status: outcome.ok ? 'done' : 'failed',
+          });
+          const message = { role: 'tool', tool_call_id: item.id, content };
+          const at = Math.max(0, Math.min(base.length, Number.isInteger(item.insert_at) ? item.insert_at + inserted : base.length));
+          base.splice(at, 0, message);
+          inserted += 1;
+        }
+        resume = base;
+        page = next.page || page;
+        localImages = images;
+        continue;
+      }
       if (!next) return;
       ({ resume, page } = next);
+      localImages = [];
     }
   }
 
@@ -1055,7 +1149,7 @@
           answer = '';
         }
         work.step(step);
-        if (step.status === 'done') window.hopeFiles?.refresh();
+        if (step.status === 'done') { window.hopeFiles?.refresh(); window.hopeSkills?.refresh(); }
       });
       work?.clearComment();
       if (!answer.trim()) throw new Error('No response. Try again.');
@@ -1177,7 +1271,7 @@
     const record = (content, problem) => {
       const list = [...steps.values()].filter((s) => s.name !== 'writing');
       const seen = [...list.filter((s) => !['thinking', 'reading'].includes(s.name) || s.status !== 'done' || problem)
-        .slice(-30).map((s) => `- ${stepTitle(s.name, s.status === 'running' ? 'stopped' : s.status, 0)}${s.detail ? `: ${s.detail.slice(0, 100)}` : ''}`),
+        .slice(-30).map((s) => `- ${stepTitle(s.name, s.status === 'running' ? 'stopped' : s.status, 0, s.detail)}${s.detail && s.name !== 'use_skill' ? `: ${s.detail.slice(0, 100)}` : ''}`),
       ...(problem ? [problem] : [])].join('\n').slice(0, 2500);
       // Keep every step, including reasoning and reading, so the full trace survives a reload.
       return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : content), ...(ask && { ask }), ...(trace && { trace }), ...(list.length && { steps: list }), ...(seen && { seen }) };
@@ -1209,7 +1303,7 @@
           ...(step.thought && { thought: (previous.thought || '') + step.thought }),
           ...(step.output && { output: step.output }),
         });
-        if (step.status === 'done') window.hopeFiles?.refresh();
+        if (step.status === 'done') { window.hopeFiles?.refresh(); window.hopeSkills?.refresh(); }
       }, (value) => { trace = value; }, (value) => { ask = value; });
       finalizing = true;
       work?.clearComment();

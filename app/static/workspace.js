@@ -1,11 +1,7 @@
-// Files sheet: tree, actions, previews and ZIP download for the temporary workspace.
+// Files sheet: local-first tree, upload indicator, previews, edits and ZIP export.
 (() => {
   const byId = (id) => document.getElementById(id);
-  const api = async (url, options = {}) => {
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options, headers: { ...window.hopeWorkspace.headers(), ...options.headers } });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({})))?.error?.message || `Request failed (HTTP ${response.status}).`);
-    return response;
-  };
+  const local = () => window.hopeLocal;
   const el = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...children);
@@ -27,13 +23,16 @@
     return button;
   };
   let files = [];
+  let drawn = '';
+  let suppressRefresh = false;
   const closed = new Set();
   const picker = el('input', { type: 'file', multiple: true, hidden: true });
   const status = el('small', { className: 'ws-status' });
+  const uploads = el('div', { className: 'ws-uploads', hidden: true, 'aria-live': 'polite' });
   const tree = el('div', { className: 'ws-tree' });
   const sheet = el('dialog', { className: 'ws-sheet' });
   const viewer = el('dialog', { className: 'ws-viewer' });
-  const fail = (error) => { status.textContent = error.message; };
+  const fail = (error) => { status.textContent = error instanceof Error ? error.message : 'Something went wrong.'; };
   const run = (task) => () => Promise.resolve().then(task).catch(fail);
 
   // Dialogs animate out before they close.
@@ -70,38 +69,148 @@
     const box = animated(el('dialog', { className: 'ws-popup' },
       el('b', { textContent: 'File too large' }),
       el('p', { textContent: `${name} is over the 50 MB limit.` }),
-      el('small', { textContent: 'Upload it to a file host and send the link. Hope will download it.' }),
+      el('small', { textContent: 'Files stay on this device, so each one must be 50 MB or smaller.' }),
       el('button', { type: 'button', className: 'button button-solid', textContent: 'OK', onclick: () => shut(box) })));
     box.onclose = () => box.remove();
     document.body.append(box);
     box.showModal();
   }
-  async function upload(name, body, type) {
-    if (body.size > 50000000) { tooLarge(name); return null; }
-    const size = 4000000;
-    const count = Math.max(1, Math.ceil(body.size / size));
-    const id = count > 1 ? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('') : '';
-    let response;
-    for (let part = 0; part < count; part += 1) {
-      const headers = { 'Content-Type': type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) };
-      if (id) Object.assign(headers, { 'X-Upload-Id': id, 'X-Part': String(part), 'X-Parts': String(count) });
-      response = await api('/api/files', { method: 'POST', body: body.slice(part * size, (part + 1) * size), headers });
-    }
-    return response.json();
+
+  // Compact upload strip: circular ring, filename, status and live local-write speed.
+  const jobs = new Map();
+  const speeds = (bytesPerSecond) => {
+    if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return '0 B/s';
+    if (bytesPerSecond < 1024) return `${Math.round(bytesPerSecond)} B/s`;
+    if (bytesPerSecond < 1024 * 1024) return `${(bytesPerSecond / 1024).toFixed(1)} KB/s`;
+    return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+  };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function ring() {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'ws-ring');
+    svg.setAttribute('viewBox', '0 0 36 36');
+    svg.setAttribute('aria-hidden', 'true');
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    Object.entries({ cx: 18, cy: 18, r: 15, fill: 'none', class: 'ws-ring-bg' }).forEach(([k, v]) => bg.setAttribute(k, v));
+    const fg = document.createElementNS(SVG_NS, 'circle');
+    Object.entries({ cx: 18, cy: 18, r: 15, fill: 'none', class: 'ws-ring-fg', pathLength: 100 }).forEach(([k, v]) => fg.setAttribute(k, v));
+    svg.append(bg, fg);
+    return { svg, fg };
   }
-  const blobOf = async (file) => (await api(`/api/files/${encodeURIComponent(file.file_id)}`)).blob();
-  const remove = (file) => api(`/api/files/${encodeURIComponent(file.file_id)}`, { method: 'DELETE' });
+  function uploadLabel(job) {
+    if (job.status === 'queued') return 'Queued';
+    if (job.status === 'done') return 'Saved locally';
+    if (job.status === 'error') return job.error || 'Upload failed';
+    if (job.phase === 'saving') return 'Saving locally';
+    return `Uploading \u00b7 Local write ${speeds(job.speed)}`;
+  }
+  function paintJob(job) {
+    if (!job.row) return;
+    job.fg.style.strokeDasharray = `${Math.max(0, Math.min(100, job.percent || 0))} 100`;
+    job.statusNode.textContent = uploadLabel(job);
+    job.row.dataset.status = job.status;
+    job.row.classList.toggle('is-error', job.status === 'error');
+    job.row.classList.toggle('is-done', job.status === 'done');
+    if (job.nameNode) job.nameNode.textContent = job.name;
+    if (job.dismiss) job.dismiss.hidden = job.status !== 'error';
+  }
+  function removeJob(job) {
+    if (!job.row) return;
+    const row = job.row;
+    job.row = null;
+    if (job.timer) window.clearTimeout(job.timer);
+    jobs.delete(job.key);
+    row.classList.add('is-leaving');
+    window.setTimeout(() => {
+      row.remove();
+      uploads.hidden = jobs.size === 0;
+    }, 200);
+  }
+  function createJob(name, total) {
+    const { svg, fg } = ring();
+    const nameNode = el('b', { className: 'ws-upload-name', textContent: name });
+    const statusNode = el('span', { className: 'ws-upload-status', textContent: 'Queued' });
+    const dismiss = el('button', { type: 'button', className: 'ws-upload-x', textContent: '\u00d7', title: 'Dismiss', hidden: true });
+    dismiss.setAttribute('aria-label', `Dismiss ${name}`);
+    const row = el('div', { className: 'ws-upload' }, svg, el('div', { className: 'ws-upload-text' }, nameNode, statusNode));
+    row.dataset.status = 'queued';
+    const job = { key: `${Date.now()}_${Math.random().toString(16).slice(2)}`, name, total, loaded: 0, speed: 0, percent: 0, phase: 'reading', status: 'queued', row, fg, nameNode, statusNode, dismiss };
+    dismiss.addEventListener('click', () => removeJob(job));
+    row.append(dismiss);
+    job.row = row;
+    jobs.set(job.key, job);
+    uploads.append(row);
+    uploads.hidden = false;
+    return job;
+  }
+  function updateJob(job, changes) {
+    Object.assign(job, changes);
+    paintJob(job);
+  }
+
+  let queue = Promise.resolve();
+  function upload(name, body, type) {
+    if (!(body instanceof Blob)) return Promise.reject(new Error('File data is missing.'));
+    if (body.size > local().MAX_FILE) {
+      tooLarge(name);
+      return Promise.resolve(null);
+    }
+    const job = createJob(name, body.size);
+    const task = queue.then(async () => {
+      updateJob(job, { status: 'active', phase: 'reading', percent: 0 });
+      try {
+        const total = body.size;
+        if (total > 0 && typeof body.stream === 'function') {
+          const reader = body.stream().getReader();
+          const samples = [];
+          let loaded = 0;
+          let lastPaint = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            loaded += value.byteLength;
+            const now = performance.now();
+            samples.push({ at: now, loaded });
+            while (samples.length > 2 && now - samples[0].at > 900) samples.shift();
+            const elapsed = (now - samples[0].at) / 1000;
+            const speed = elapsed > 0.02 ? (loaded - samples[0].loaded) / elapsed : 0;
+            if (now - lastPaint > 70 || loaded >= total) {
+              lastPaint = now;
+              updateJob(job, { loaded, speed, percent: Math.min(98, Math.round((loaded / total) * 100)) });
+            }
+          }
+          updateJob(job, { loaded: total, percent: 99, phase: 'saving' });
+        } else {
+          updateJob(job, { phase: 'saving', percent: 50 });
+        }
+        const stored = body.slice(0, body.size, type || body.type || '');
+        const record = await local().saveFile(name, stored, type || body.type || '');
+        updateJob(job, { status: 'done', percent: 100, speed: 0, phase: 'done', loaded: record.size });
+        const finish = window.setTimeout(() => {
+          if (job.status !== 'done') return;
+          removeJob(job);
+        }, 2400);
+        job.timer = finish;
+        return { file_id: record.id, name: record.name, size: record.size, type: record.type };
+      } catch (error) {
+        updateJob(job, { status: 'error', error: error instanceof Error ? error.message : 'Upload failed.' });
+        throw error;
+      }
+    });
+    queue = task.catch(() => {});
+    return task;
+  }
 
   async function refresh() {
     if (!sheet.open) return;
-    files = (await (await api('/api/files')).json()).files;
+    const rows = await local().listFiles();
+    files = rows.map(({ id, name, type, size }) => ({ id, name, type, size }));
     // Redraw only when something changed, so reopening the sheet stays still.
-    const next = JSON.stringify([files.map((f) => [f.file_id, f.name]), !!document.querySelector('.chat-user')]);
+    const next = JSON.stringify([files.map((f) => [f.id, f.name, f.size]), !!document.querySelector('.chat-user')]);
     if (next === drawn) return;
     drawn = next;
     draw();
   }
-  let drawn = '';
   let shown = new Set(); // rows already on screen do not animate again
   const leave = (path) => new Promise((done) => {
     for (const row of tree.children) if (row.dataset.path?.startsWith(path) && (path.endsWith('/') || row.dataset.path === path)) row.classList.add('is-leaving');
@@ -112,7 +221,7 @@
     shown = new Set();
     tree.replaceChildren();
     if (!files.length) {
-      tree.append(el('p', { className: 'ws-empty', textContent: document.querySelector('.chat-user') ? 'No files yet.' : 'Send a message to start the workspace.' }));
+      tree.append(el('p', { className: 'ws-empty', textContent: 'No files yet. Upload to keep files on this device.' }));
       return;
     }
     const root = {};
@@ -126,12 +235,12 @@
     const walk = (node, prefix, depth) => {
       const keys = Object.keys(node).filter((k) => k !== '.keep/').sort((a, b) => b.endsWith('/') - a.endsWith('/') || a.localeCompare(b));
       for (const key of keys) {
-        const folder = key.endsWith('/') && !node[key].file_id;
+        const folder = key.endsWith('/') && !node[key].id;
         const path = prefix + key;
         const inside = folder ? files.filter((f) => f.name.startsWith(path)) : [node[key]];
         const label = el('button', {
           type: 'button', className: 'ws-name',
-          textContent: folder ? `${closed.has(path) ? '▸' : '▾'} ${key.slice(0, -1)}` : key,
+          textContent: folder ? `${closed.has(path) ? '\u25b8' : '\u25be'} ${key.slice(0, -1)}` : key,
           onclick: run(async () => {
             if (!folder) return preview(node[key]);
             if (closed.has(path)) closed.delete(path);
@@ -159,32 +268,47 @@
     };
     walk(root, '', 0);
   }
+
   async function rename(path, folder, inside) {
     const old = path.replace(/\/$/, '');
     const name = (await ask(folder ? 'Rename folder' : 'Rename file', old, 'Rename'))?.replace(/^\/+|\/+$/g, '');
     if (!name || name === old) return;
-    if (files.some((f) => f.name === name || f.name.startsWith(`${name}/`))) throw new Error(`${name} already exists.`);
+    const pairs = folder
+      ? inside.map((file) => ({ id: file.id, name: `${name}/${file.name.slice(path.length)}` }))
+      : [{ id: inside[0].id, name }];
+    if (pairs.some((pair) => !local().validPath(pair.name))) throw new Error('Invalid file name.');
+    suppressRefresh = true;
     status.textContent = 'Renaming\u2026';
-    for (const file of inside) {
-      const blob = await blobOf(file);
-      await upload(folder ? `${name}/${file.name.slice(path.length)}` : name, blob, blob.type);
-      await remove(file);
-    }
-    status.textContent = '';
-    await refresh();
-  }
-  async function erase(path, inside) {
-    if (!(await ask(`Delete ${path.replace(/\/$/, '')}?`, undefined, 'Delete'))) return;
-    await Promise.all(inside.map(remove));
+    try {
+      await local().renameFiles(pairs);
+      status.textContent = '';
+    } finally { suppressRefresh = false; }
     await leave(path);
     await refresh();
   }
+
+  async function erase(path, inside) {
+    if (!(await ask(`Delete ${path.replace(/\/$/, '')}?`, undefined, 'Delete'))) return;
+    suppressRefresh = true;
+    status.textContent = 'Deleting\u2026';
+    try {
+      await leave(path);
+      await local().deleteFiles(inside.map((file) => file.id));
+      status.textContent = '';
+    } finally { suppressRefresh = false; }
+    await refresh();
+  }
+
   async function eraseAll() {
     if (!files.length || !(await ask('Delete all files?', undefined, 'Accept'))) return;
+    suppressRefresh = true;
     status.textContent = 'Deleting\u2026';
-    for (const row of tree.children) row.classList.add('is-leaving');
-    await api('/api/files', { method: 'DELETE' });
-    status.textContent = '';
+    try {
+      for (const row of tree.children) row.classList.add('is-leaving');
+      await new Promise((done) => window.setTimeout(done, 180));
+      await local().clearFiles();
+      status.textContent = '';
+    } finally { suppressRefresh = false; }
     await refresh();
   }
 
@@ -226,24 +350,28 @@
   async function preview(file) {
     const name = file.name.split('/').pop();
     const ext = name.split('.').pop().toLowerCase();
-    const blob = await blobOf(file);
+    const record = await local().getFile(file.id);
+    if (!record) throw new Error('That file is no longer in Files.');
+    const blob = record.blob;
     let url = '';
     const media = (tag, mime) => {
       url = URL.createObjectURL(new Blob([blob], { type: mime }));
       return el(tag, { src: url, controls: true });
     };
-    const images = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' };
+    const images = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif' };
     let body;
     let editor = null;
     if (images[ext]) body = media('img', images[ext]);
     else if (['mp4', 'webm', 'mov'].includes(ext)) body = media('video', ext === 'webm' ? 'video/webm' : 'video/mp4');
     else if (['mp3', 'wav', 'ogg', 'm4a'].includes(ext)) body = media('audio', ext === 'mp3' ? 'audio/mpeg' : `audio/${ext === 'm4a' ? 'mp4' : ext}`);
-    else if (['pdf', 'docx', 'xlsx', 'pptx', 'zip'].includes(ext)) {
-      body = el('pre', { textContent: (await (await api(`/api/files/${encodeURIComponent(file.file_id)}?text=1`)).json()).text });
-    } else if (file.size > 1000000) body = el('p', { textContent: `${name} is too big to preview. Download it instead.` });
+    else if (['pdf', 'docx', 'xlsx', 'pptx'].includes(ext)) {
+      body = el('pre', { textContent: await local().extractOnServer(blob, name, 'text') });
+    } else if (ext === 'zip') {
+      body = el('pre', { textContent: await local().extractOnServer(blob, name, 'zip_list') });
+    } else if (blob.size > 2_000_000) body = el('p', { textContent: `${name} is too big to preview. Download it instead.` });
     else {
       const text = await blob.text();
-      if (text.includes('\u0000')) body = el('p', { textContent: `${name} · ${file.size} bytes. No preview.` });
+      if (text.includes('\u0000')) body = el('p', { textContent: `${name} \u00b7 ${file.size} bytes. No preview.` });
       else {
         editor = el('textarea', { value: text, spellcheck: false });
         body = codeBox(editor, ext);
@@ -253,8 +381,9 @@
     const bar = el('div', { className: 'ws-bar' }, button('Back', () => shut(viewer)), el('span', { textContent: name }), button('Download', () => save(blob, name)));
     if (editor) {
       bar.append(button('Save', run(async () => {
-        await upload(file.name, new Blob([editor.value]), 'text/plain');
-        await remove(file);
+        const type = local().inferType(file.name, file.type);
+        await local().saveFile(file.name, new Blob([editor.value], { type }), type);
+        status.textContent = '';
         await shut(viewer);
         await refresh();
       })));
@@ -267,50 +396,83 @@
   // Minimal ZIP writer using the browser's own deflate.
   const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k += 1) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
   const crc = (bytes) => { let c = 0xffffffff; for (const b of bytes) c = table[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-  const record = (size, fields) => {
+  const recordU32 = (size, fields) => {
     const view = new DataView(new ArrayBuffer(size));
     let at = 0;
-    for (const [value, width] of fields) { width === 2 ? view.setUint16(at, value, true) : view.setUint32(at, value, true); at += width; }
+    for (const [value, width] of fields) {
+      if (width === 4) view.setUint32(at, value >>> 0, true);
+      else view.setUint16(at, value & 0xffff, true);
+      at += width;
+    }
     return view.buffer;
   };
-  async function zip(list, zipName) {
-    status.textContent = 'Compressing…';
+  async function writeZip(list, zipName) {
+    status.textContent = 'Compressing\u2026';
     const parts = [];
     const directory = [];
     let offset = 0;
+    let count = 0;
     for (const file of list) {
-      const raw = new Uint8Array(await (await blobOf(file)).arrayBuffer());
-      const packed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+      if (file.name.endsWith('/.keep')) continue;
+      const found = await local().getFile(file.id);
+      if (!found) continue;
+      const raw = new Uint8Array(await found.blob.arrayBuffer());
+      let packed;
+      let method = 8;
+      try {
+        packed = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+      } catch {
+        packed = raw;
+        method = 0;
+      }
       const name = new TextEncoder().encode(file.name);
-      const common = [[20, 2], [0x800, 2], [8, 2], [0, 2], [33, 2], [crc(raw), 4], [packed.length, 4], [raw.length, 4], [name.length, 2], [0, 2]];
-      parts.push(record(30, [[0x04034b50, 4], ...common]), name, packed);
-      directory.push(record(46, [[0x02014b50, 4], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]]), name);
+      const common = [[20, 2], [0x800, 2], [method, 2], [0, 2], [33, 2], [crc(raw), 4], [packed.length, 4], [raw.length, 4], [name.length, 2], [0, 2]];
+      parts.push(recordU32(30, [[0x04034b50, 4], ...common]), name, packed);
+      directory.push(recordU32(46, [[0x02014b50, 4], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]]), name);
       offset += 30 + name.length + packed.length;
+      count += 1;
     }
-    const size = directory.reduce((n, p) => n + p.byteLength, 0);
-    const end = record(22, [[0x06054b50, 4], [0, 2], [0, 2], [list.length, 2], [list.length, 2], [size, 4], [offset, 4], [0, 2]]);
+    const directorySize = directory.reduce((n, part) => n + part.byteLength, 0);
+    const end = recordU32(22, [[0x06054b50, 4], [0, 2], [0, 2], [count, 2], [count, 2], [directorySize, 4], [offset, 4], [0, 2]]);
     save(new Blob([...parts, ...directory, end], { type: 'application/zip' }), zipName);
     status.textContent = '';
   }
 
   picker.onchange = run(async () => {
-    for (const file of Array.from(picker.files)) await upload(file.name, file, file.type);
+    const picked = Array.from(picker.files);
     picker.value = '';
+    const tasks = picked.map((file) => upload(file.name, file, file.type).catch((error) => {
+      status.textContent = `${file.name}: ${error instanceof Error ? error.message : 'upload failed'}`;
+      return null;
+    }));
+    await Promise.all(tasks);
     await refresh();
   });
   const create = (folder) => run(async () => {
     const name = (await ask(folder ? 'New folder' : 'New file', '', 'Create'))?.replace(/^\/+|\/+$/g, '');
     if (!name) return;
-    await upload(folder ? `${name}/.keep` : name, new Blob([]), 'text/plain');
+    const target = folder ? `${name}/.keep` : name;
+    if (!local().validPath(target)) throw new Error('Invalid file name.');
+    if (files.some((file) => file.name === target)) throw new Error(`${target} already exists.`);
+    await local().saveFile(target, new Blob([]), folder ? 'application/octet-stream' : local().inferType(target, 'text/plain'));
     await refresh();
   });
   sheet.append(el('div', { className: 'ws-actions' },
     icon('Upload', () => picker.click()), icon('New file', create(false)), icon('New folder', create(true)),
-    icon('Download ZIP', run(() => (files.length ? zip(files, 'workspace.zip') : fail(new Error('No files yet.'))))),
-    icon('Delete all', run(eraseAll))), status, tree, picker);
+    icon('Download ZIP', run(() => (files.length ? writeZip(files, 'files.zip') : fail(new Error('No files yet.'))))),
+    icon('Delete all', run(eraseAll))), uploads, status, tree, picker);
   // A click on the dialog itself (not its contents) is a tap on the backdrop.
   sheet.onclick = (event) => { if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) shut(sheet); };
   document.body.append(sheet, viewer);
-  byId('ws-open').addEventListener('click', run(async () => { status.textContent = ''; tree.querySelectorAll('.is-new').forEach((row) => row.classList.remove('is-new')); sheet.showModal(); await refresh(); }));
+  byId('ws-open').addEventListener('click', run(async () => {
+    status.textContent = '';
+    tree.querySelectorAll('.is-new').forEach((row) => row.classList.remove('is-new'));
+    if (!sheet.open) sheet.showModal();
+    await refresh();
+  }));
+  window.addEventListener('hope-local-changed', (event) => {
+    if (event.detail?.kind !== 'files' || suppressRefresh) return;
+    if (sheet.open) refresh().catch(fail);
+  });
   window.hopeFiles = { refresh: () => refresh().catch(fail), tooLarge, upload };
 })();

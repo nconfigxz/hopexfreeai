@@ -212,3 +212,59 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 
 ### Open notes
 - No live upstream provider call was made; the browser test stubs `/api/test` and the Python stream check stubs httpx. Full pytest remains unavailable in this environment because app dependencies are not installed.
+
+## Local-first Files and Skills in browser IndexedDB (2027-01-01)
+
+### Outcome
+- `/test` Files and Skills now persist per browser profile in IndexedDB (`hopexai-local`, stores `files` and `skills`). `/test` no longer calls `file_store`, `touch_workspace`, Blob-backed workspace sync, or sandbox tools. Legacy `/api/files*`, `workspace_store`, `file_store`, and sandbox modules remain for compatibility and existing tests only.
+- Files are uncapped by service file count/size beyond the existing 50 MB per-file limit and device storage. The Files sheet supports upload, preview/edit, rename, delete, download, and ZIP export.
+- Skills are read-only `SKILL.md`/multi-skill ZIP/flat Markdown packages stored locally. New Skills button beside `Custom model` opens an animated sheet with descriptions, detail view, delete confirmation, and a separate animated `.zip` installer. Supporting files are read on demand and never executed.
+- Stateless browser bridge: `/api/test` receives local file/skill catalogs and AGENTS.md metadata, emits SSE `local` + `resume`, and ends; the browser runs local tools against IndexedDB, splices tool results in original call order, and re-posts `/api/test`. `install_skill` is hybrid (server validates/downloads, browser saves). New stateless endpoints: `POST /api/extract` and `POST /api/skills/import`.
+- Images from Files-panel uploads now work: `file_view_image` returns a resized/rotated JPEG data URL (<=768 px) that the browser sends as `local_images`; the server attaches it via the vision image-message path and strips older screenshots. Browser keeps images out of the resume payload and caps them at 6 images / 3.2M characters, adding a note when an image is skipped.
+- Shared upload queue in `workspace.js` shows a compact Files-sheet strip with filename, status (`Queued`, `Uploading · Local write <speed>`, `Saving locally`, `Saved locally`, error with dismiss), and SVG progress ring; speed comes from a sliding window over `Blob.stream()` reads. All uploads use `window.hopeFiles.upload()`.
+- New UI/panels/transitions have monochrome enter/exit animations and reduced-motion overrides. `Use skill <name>` appears as the step title for `use_skill`.
+
+### Files changed
+- New: `app/skills.py`, `app/static/local.js`, `app/static/skills.js`, `tests/test_skills.py`, `tests/test_local_bridge.py`, `WHATS_NEW.md`.
+- Modified: `app/main.py`, `app/file_tools.py`, `app/tools.py`, `app/static/site.js`, `app/static/files.js`, `app/static/workspace.js`, `app/static/index.html`, `app/static/site.css`, `FIX_CONTEXT.md`.
+
+### Key code landmarks
+- `app/main.py:85-115`: `LOCAL_TOOL_NAMES`, `carried()`, `bridge_carried()`.
+- `app/main.py:486-517`: stateless `/api/extract` and `/api/skills/import`.
+- `app/main.py:518-640`: `/api/test` local catalog validation, AGENTS.md prompt, `local_images` validation/attachment.
+- `app/main.py:766-847`: local tool pending, hybrid `install_skill`, mixed call-order splicing, local/resume SSE events.
+- `app/skills.py`: `parse_skill_markdown`, `parse_zip_skills`, `parse_create_skill`, `serialize_skill`, `download_zip`, `prepare_install`, `normalize_file_catalog`, `normalize_skill_catalog`, `file_list_text`, `skill_list_text`.
+- `app/file_tools.py`: `extract_local()` with nested ZIP support and friendly missing-entry errors.
+- `app/static/local.js:382-505`: `runTool()` local file/skill/ZIP handlers; `:507` `window.hopeLocal` API; `catalogFiles()` returns all files (no 200 cap).
+- `app/static/workspace.js:100-206`: upload strip labels, ring, queue, speed; `:477` `window.hopeFiles`.
+- `app/static/skills.js:89-207`: Skills sheet, detail, installer, `window.hopeSkills`.
+- `app/static/site.js:973-1100`: local bridge loop, `local_images` carry/cap; `:843-865` `stepTitle` with `Use skill <name>`.
+- `app/tools.py`: local tool schemas plus `install_skill`; `_tool(tool_name, ...)` allows a `name` tool property.
+- `app/static/index.html`: Skills button and script order (`site.js`, `local.js`, `files.js`, `workspace.js`, `skills.js`, `models.js`, `effort.js`, `restore.js`).
+- `app/static/site.css:731-797`: upload strip/ring and Skills styles, animations, reduced-motion overrides.
+
+### Decisions
+- Local-first storage replaces Vercel Blob for `/test` to avoid the paused Hobby 2,000 advanced-operation limit and keep Files/Skills per browser.
+- Server handles only prompt metadata and stateless extraction/import; model access to local files/skills is mediated by the browser bridge.
+- Image cap 6 / 3.2M chars per request prevents 400s from the default 4.4M body limit; excess images get a tool-result note.
+- Skill supporting files remain read-only data; no execution.
+- `/api/extract` and `/api/skills/import` enforce same-origin; extract body max 50 MB, skill import limit min(4 MB Vercel / 10 MB self-hosted, max_request_bytes - 1024).
+
+### Validation evidence
+- Temporary venv at `/root/.cache/hopexai-venv` (removed after validation) installed requirements + pytest/pytest-asyncio.
+- `pytest -q tests/test_skills.py tests/test_local_bridge.py`: 12 passed.
+- `pytest -q --ignore=tests/test_workspace_store.py`: 80 passed.
+- Full `pytest -q`: 81 passed, 3 failed in untouched legacy `tests/test_workspace_store.py` (pre-existing Blob sweep/marker expectations).
+- `node --check` on changed JS, `py_compile` on changed Python, `git diff --check`: passed.
+- Headed Chromium 161 under Xvfb at 390x844 against live local app with mock upstream:
+  - Upload strip log showed `Queued`, `Uploading · Local write 77.1 MB/s`, `Saving locally`, `Saved locally`, ring progress 17/64/98/100.
+  - Files-panel `red.png` then "Describe the image in my Files" triggered `file_view_image`; upstream received `data:image/jpeg;base64,...`; reply rendered.
+  - Skills empty state, `.zip` installer (`helper-skill.zip`), detail dialog, `Use skill helper` step when Work expanded, model `file_write` saving `notes.txt`, preview/edit/download, ZIP export (`files.zip` with 3 files), reload persistence of Files and Skills all passed.
+  - Reduced-motion skill row animation duration computed `0.001s`.
+  - Screenshots in `/storage/emulated/0/Badminton/tmp/ui/` were reviewed and then cleaned.
+- Temporary venv/runtime/screenshots removed after validation; `tmp/` folder itself kept.
+
+### Open issues
+- `tests/test_workspace_store.py` has 3 pre-existing failures in untouched legacy Blob code; left unchanged to avoid unrelated edits.
+- Browser validation used a deterministic mock upstream, not a live third-party model; local image cap is 6 images / 3.2M chars per request.
+- Legacy `/api/files*` and workspace/sandbox code remain in the repo but `/test` no longer uses them.

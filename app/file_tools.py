@@ -162,11 +162,43 @@ def read_attachment(file: StoredFile) -> str:
         return data.decode("cp1252")
 
 
+def extract_local(name: str, data: bytes, mode: str = "text", member: str = "", archive_member: str = "") -> str:
+    """Stateless extraction for files the browser keeps locally; nothing is stored server-side."""
+    file = StoredFile("local0000000000", name, "application/octet-stream", data, 0, 0, "local")
+    if mode == "text":
+        return read_attachment(file)
+    if mode == "zip_list":
+        with _get_zip(file, archive_member) as archive:
+            entries = archive.infolist()
+            return f"{len(entries)} entries in {archive_member or name}:\n" + "\n".join(
+                f"{entry.filename}\t{entry.file_size} bytes" for entry in entries
+            )
+    if mode in {"zip_read", "extract_zip"}:
+        if not member:
+            raise ValueError("member must be the exact path of an archive entry")
+        with _get_zip(file, archive_member) as archive:
+            try:
+                info = archive.getinfo(member)
+            except KeyError:
+                raise ValueError(f"archive has no entry named {member!r}") from None
+            if info.is_dir():
+                raise ValueError("selected archive entry is a directory")
+            if info.file_size > _MAX_ARCHIVE_MEMBER_BYTES:
+                raise ValueError("archive entry exceeds the safe extraction size")
+            member_data = archive.read(info)
+        extracted = StoredFile("local0000000000", member, "application/octet-stream", member_data, 0, 0, "local")
+        return read_attachment(extracted)
+    raise ValueError("Unknown extraction mode.")
+
+
 def _zip_bytes(file: StoredFile, archive_member: str) -> bytes:
     if not archive_member:
         return file.data
     with zipfile.ZipFile(io.BytesIO(file.data)) as archive:
-        info = archive.getinfo(archive_member)
+        try:
+            info = archive.getinfo(archive_member)
+        except KeyError:
+            raise ValueError(f"archive has no entry named {archive_member!r}") from None
         if info.file_size > _MAX_ARCHIVE_MEMBER_BYTES:
             raise ValueError("nested archive member exceeds the safe extraction size")
         return archive.read(info)

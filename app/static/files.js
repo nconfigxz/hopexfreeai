@@ -1,4 +1,4 @@
-// Document files are uploaded as bytes and only referenced in the prompt. Contents are read by server tools on demand.
+// Document files are saved locally in the browser and only referenced in the prompt. Contents are read by browser tools on demand.
 (() => {
   const byId = (id) => document.getElementById(id);
   const composer = byId('composer');
@@ -46,7 +46,7 @@
   async function remove(doc) {
     docs = docs.filter((item) => item !== doc);
     draw();
-    fetch(`/api/files/${encodeURIComponent(doc.id)}`, { method: 'DELETE', headers: workspaceHeaders(), credentials: 'same-origin' }).catch(() => {});
+    try { await window.hopeLocal?.deleteFile(doc.id); } catch { /* already gone */ }
     refreshWorkspace();
   }
 
@@ -70,31 +70,35 @@
 
   async function upload(file) {
     if (file.size > MAX_FILE) { window.hopeFiles?.tooLarge(file.name); throw new Error('larger than 50 MB'); }
-    const data = await window.hopeFiles.upload(file.name, file, file.type);
-    if (!data.file_id || !Number.isInteger(data.size)) throw new Error('The server returned invalid file metadata.');
+    const data = await window.hopeFiles?.upload(file.name, file, file.type);
+    if (!data) throw new Error('That file could not be uploaded.');
+    if (!data.file_id || !Number.isInteger(data.size)) throw new Error('The local store returned invalid file metadata.');
     return { id: data.file_id, name: data.name || file.name, size: data.size };
   }
 
   async function add(files) {
     const current = session;
-    for (const file of files) {
-      if (docs.length >= MAX_FILES) { status.textContent = `You can attach up to ${MAX_FILES} documents.`; break; }
+    const room = Math.max(0, MAX_FILES - docs.length);
+    const batch = files.slice(0, room);
+    if (batch.length < files.length) status.textContent = `You can attach up to ${MAX_FILES} documents.`;
+    const tasks = batch.map(async (file) => {
       busy += 1;
       status.textContent = `Uploading ${file.name}\u2026`;
       try {
         const doc = await upload(file);
         if (current !== session) {
-          fetch(`/api/files/${encodeURIComponent(doc.id)}`, { method: 'DELETE', headers: workspaceHeaders(), credentials: 'same-origin' }).catch(() => {});
+          await window.hopeLocal?.deleteFile(doc.id).catch(() => {});
           return;
         }
         docs.push(doc);
-        status.textContent = '';
+        if (!status.textContent.startsWith('You can attach')) status.textContent = '';
         draw();
         refreshWorkspace();
       } catch (error) {
         status.textContent = `${file.name}: ${error instanceof Error ? error.message : 'upload failed'}`;
       } finally { busy -= 1; }
-    }
+    });
+    await Promise.all(tasks);
   }
 
   const isGuide = (file) => file.name.toLowerCase() === 'agents.md';
@@ -103,12 +107,8 @@
     busy += 1;
     status.textContent = 'Saving AGENTS.md\u2026';
     try {
-      const list = await (await fetch('/api/files', { headers: workspaceHeaders(), credentials: 'same-origin' })).json();
-      const saved = await window.hopeFiles.upload('AGENTS.md', file, 'text/markdown');
+      const saved = await window.hopeFiles?.upload('AGENTS.md', file, 'text/markdown');
       if (!saved) return;
-      for (const old of list.files.filter((f) => f.name.toLowerCase() === 'agents.md' && f.file_id !== saved.file_id)) {
-        await fetch(`/api/files/${encodeURIComponent(old.file_id)}`, { method: 'DELETE', headers: workspaceHeaders(), credentials: 'same-origin' });
-      }
       status.textContent = 'AGENTS.md saved to Files. The agent will follow it.';
       const shown = status.textContent;
       // Clear it after a moment, unless something newer is showing.

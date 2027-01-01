@@ -15,8 +15,8 @@ API_KEY = os.getenv("TAVILY_API_KEY") or "tvly-3OSWRG-OeaRavTuTzQyOxQcYif9AlcMAx
 MAX_RESULT_CHARS = 28000
 
 
-def _tool(name: str, description: str, **properties: str) -> dict:
-    return {"type": "function", "function": {"name": name, "description": description, "parameters": {
+def _tool(tool_name: str, description: str, **properties: str) -> dict:
+    return {"type": "function", "function": {"name": tool_name, "description": description, "parameters": {
         "type": "object",
         "properties": {key: {"type": "string", "description": text} for key, text in properties.items()},
         "required": list(properties),
@@ -31,13 +31,18 @@ TOOLS = [
     _tool("browser_run", "Fastest way to use a website: run many Playwright actions in one call. One per line: goto URL | click TEXT_OR_SELECTOR | click x,y | fill FIELD = value | select FIELD = value | type text | press Enter | wait 500 | wait TEXT | scroll down | text SELECTOR | js expression. Stops at the first failure and returns a screenshot.", steps="Actions, one per line"),
     _tool("browser_resize", "Switch the browser between phone and desktop size to check a layout.", device="phone or desktop"),
     _tool("browser_zoom", "Magnify or reset the open page to inspect small text, image details or numeric labels; screenshot follows automatically.", level="Zoom percentage, 80 to 250; e.g. 150 or 200, use 100 to reset"),
-    _tool("file_list", "List the names and IDs of attached files without reading their contents."),
-    _tool("file_read", "Read the full text of one attached text, PDF, or Office document on demand; does not apply a character truncation.", file_id="Opaque ID shown beside an attachment or returned by file_list"),
-    _tool("file_read_lines", "Read an inclusive one-based line range from one attached text file; use this for very long files.", file_id="Attachment ID", start_line="First line number, one-based", end_line="Last line number, inclusive"),
-    _tool("file_search", "Search all text in one attached text/document file and return matching lines with line numbers.", file_id="Attachment ID", query="Literal text to find", case_sensitive="true or false"),
-    _tool("zip_list", "List every entry in an attached ZIP archive. Use an empty archive_member for the top-level ZIP, or a member path to inspect a nested ZIP.", file_id="Attachment ID", archive_member="Nested ZIP path, or empty string for the attached ZIP"),
-    _tool("zip_read", "Read the full contents of one ZIP entry. For a nested ZIP, provide its path in archive_member; use an empty string for the top-level ZIP.", file_id="Attachment ID", archive_member="Nested ZIP path, or empty string for the top-level ZIP", member="Exact entry path to read"),
-    _tool("extract_zip", "Extract and read the full contents of one selected ZIP entry. Use an empty archive_member for the attached ZIP, or provide the nested ZIP path.", file_id="Attachment ID", archive_member="Nested ZIP path, or empty string for the attached ZIP", member="Exact entry path to extract"),
+    _tool("file_list", "List the files in the user's browser Files with their IDs, names, types and sizes without reading contents."),
+    _tool("file_read", "Read the text of one file in the user's browser Files (text, code, PDF or Office document) on demand.", file_id="File ID from file_list or the Files list"),
+    _tool("file_read_lines", "Read an inclusive one-based line range from one text file in the user's Files; use this for very long files.", file_id="File ID", start_line="First line number, one-based", end_line="Last line number, inclusive"),
+    _tool("file_search", "Search all text in one text or document file in the user's Files and return matching lines with line numbers.", file_id="File ID", query="Literal text to find", case_sensitive="true or false"),
+    _tool("file_view_image", "View an image file from the user's Files as a picture you can see. Use this to describe, inspect or compare images.", file_id="File ID of an image in the user's Files"),
+    _tool("file_write", "Create or overwrite a UTF-8 text file in the user's browser Files, for example generated notes, code, CSV or Markdown.", path="Path in the user's Files, such as notes/plan.md", content="Full UTF-8 text content to save"),
+    _tool("zip_list", "List every entry in a ZIP archive from the user's Files. Use an empty archive_member for the top-level ZIP, or a member path to inspect a nested ZIP.", file_id="File ID", archive_member="Nested ZIP path, or empty string for the top-level ZIP"),
+    _tool("zip_read", "Read the contents of one ZIP entry from the user's Files. For a nested ZIP, provide its path in archive_member; use an empty string for the top-level ZIP.", file_id="File ID", archive_member="Nested ZIP path, or empty string for the top-level ZIP", member="Exact entry path to read"),
+    _tool("extract_zip", "Extract and read one selected ZIP entry from the user's Files. Use an empty archive_member for the top-level ZIP, or provide the nested ZIP path.", file_id="File ID", archive_member="Nested ZIP path, or empty string for the top-level ZIP", member="Exact entry path to extract"),
+    _tool("use_skill", "Load an installed skill's instructions before following it. Call this first when the user's task matches an installed skill.", name="Exact installed skill name from the Skills list"),
+    _tool("read_skill_file", "Read a supporting file inside an installed skill (script, reference, template or image). Call use_skill first.", name="Installed skill name", path="Supporting file path listed by use_skill"),
+    _tool("list_skills", "List the skills installed in the user's browser Skills."),
     _tool("browser_click", "Click in the open page.", target="Visible text, or x,y pixel coordinates from a screenshot"),
     _tool("browser_scroll", "Scroll the open page to see more of it.", direction="up or down"),
     _tool("browser_press", "Press keyboard keys, for games and forms.", keys="Space separated, e.g. ArrowUp ArrowUp Enter"),
@@ -57,6 +62,20 @@ TOOLS.append({"type": "function", "function": {"name": "ask_user", "description"
     "Show the user a question card and stop until they answer. Use it when their choice changes what you do next; "
     "the user can always type their own answer."), "parameters": {"type": "object", "required": ["questions"],
     "properties": {"questions": {"type": "array", "items": _QUESTION, "description": "Any number of questions, all in one call"}}}}})
+TOOLS.append({"type": "function", "function": {"name": "install_skill", "description": (
+    "Install a skill into the user's browser Skills. Provide either a public HTTPS .zip URL containing SKILL.md "
+    "or flat Markdown skill files, or a new skill with name, description, instructions and optional supporting files. "
+    "Call only when the user asks to install, add or create a skill."), "parameters": {"type": "object", "properties": {
+        "url": {"type": "string", "description": "Public HTTPS URL of a skill .zip package"},
+        "name": {"type": "string", "description": "Skill name, letters, digits and hyphens"},
+        "description": {"type": "string", "description": "One-line description shown in Skills"},
+        "instructions": {"type": "string", "description": "Full skill instructions the model should follow"},
+        "files": {"type": "array", "description": "Optional supporting files", "items": {
+            "type": "object", "properties": {
+                "path": {"type": "string"}, "content": {"type": "string"},
+                "content_type": {"type": "string"}},
+            "required": ["path", "content"]}}},
+    "required": []}}})
 
 
 def questions_of(args: dict) -> list[dict]:
