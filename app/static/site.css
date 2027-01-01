@@ -711,8 +711,6 @@ button.back-link { border: 0; background: none; padding: 0; font: inherit; font-
 
 /* Scattered dots, each on its own path. */
 .heat .heat-track i::after { display: none; }
-.heat-track s { position: absolute; display: none; border-radius: 50%; background: #fff; animation: heat-float var(--t) ease-in-out infinite alternate; }
+.heat-track s { position: absolute; display: none; border-radius: 50%; background: #fff; }
 .heat:not([data-level=none]) .heat-track s { display: block; }
-.heat[data-level=max] .heat-track s { animation-duration: calc(var(--t) / 2.5); }
-@keyframes heat-float { from { transform: none; opacity: .25; } to { transform: translate(var(--x), var(--y)); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .heat .heat-track s { animation: none; } }
+.work pre.thought { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; }

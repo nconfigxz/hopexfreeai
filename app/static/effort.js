@@ -17,7 +17,8 @@
     for (let n = 0; n < 22; n += 1) {
       const dot = document.createElement('s');
       const size = 1.5 + Math.random() * 2.5;
-      dot.style.cssText = `left:${Math.random() * 100}%;top:${8 + Math.random() * 78}%;width:${size}px;height:${size}px;animation-delay:-${Math.random() * 4}s;--x:${Math.random() * 30 - 8}px;--y:${Math.random() * 20 - 10}px;--t:${1.8 + Math.random() * 2.2}s`;
+      dot.dataset.x = Math.random();
+      dot.style.cssText = `left:${dot.dataset.x * 100}%;top:${8 + Math.random() * 78}%;width:${size}px;height:${size}px;animation-delay:-${Math.random() * 4}s;opacity:${0.35 + Math.random() * 0.65}`;
       fill.append(dot);
     }
     range.max = Math.max(last, 0);
@@ -40,6 +41,23 @@
       paint();
     });
     panel.append(box);
+    // Dots drift right; the speed eases toward the level's so they never jump.
+    const speeds = { none: 0, low: 0.06, mid: 0.12, high: 0.22, max: 0.5 };
+    const dots = matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : [...fill.children];
+    let speed = 0;
+    let before = performance.now();
+    const drift = (now) => {
+      if (!box.isConnected || !panel.classList.contains('is-open')) return;
+      const seconds = Math.min((now - before) / 1000, 0.05);
+      before = now;
+      speed += (speeds[box.dataset.level] - speed) * Math.min(seconds * 3, 1);
+      for (const dot of dots) {
+        dot.dataset.x = (Number(dot.dataset.x) + speed * seconds) % 1;
+        dot.style.left = `${dot.dataset.x * 100}%`;
+      }
+      requestAnimationFrame(drift);
+    };
+    requestAnimationFrame(drift);
     // Start empty so the bar fills up as the panel opens.
     paint();
     const target = box.style.getPropertyValue('--part');

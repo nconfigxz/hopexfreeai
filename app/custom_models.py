@@ -174,5 +174,6 @@ async def stream(custom: dict, messages: list, tools: list, effort: str):
                         continue
                     if chunk.get("error"):
                         raise _fail("The provider stopped with an error.", 502)
-                    yield None, SimpleNamespace(content=delta.get("content") or "", tool_calls=delta.get("tool_calls"))
+                    yield None, SimpleNamespace(content=delta.get("content") or "", tool_calls=delta.get("tool_calls"),
+                                                reasoning_content=delta.get("reasoning_content") or delta.get("reasoning"))
                 return

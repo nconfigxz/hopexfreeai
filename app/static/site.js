@@ -834,7 +834,7 @@
     toggle.addEventListener('click', () => open(!root.classList.contains('is-open')));
     chat.insertBefore(root, before);
     return {
-      step({ id, name, detail, output, status = 'running' }) {
+      step({ id, name, detail, output, thought, status = 'running' }) {
         let entry = items.get(id);
         if (!entry) {
           const item = document.createElement('li');
@@ -853,6 +853,21 @@
           scrollDown();
         }
         setStatus(entry, status);
+        if (thought) {
+          if (!entry.thought) {
+            // Same look as a step's output: closed until the arrow is tapped.
+            const box = document.createElement('details');
+            const summary = document.createElement('summary');
+            const label = document.createElement('div');
+            entry.thought = document.createElement('pre');
+            entry.thought.className = 'thought';
+            label.append(entry.title);
+            summary.appendChild(label);
+            box.append(summary, entry.thought);
+            entry.item.appendChild(box);
+          }
+          entry.thought.append(thought);
+        }
         if (output) {
           const box = document.createElement('details');
           const summary = document.createElement('summary');
@@ -1129,7 +1144,7 @@
       }, (step) => {
         if (step.name === 'writing' || (effort === 'off' && (step.name === 'thinking' || step.name === 'reading'))) return;
         work = work || createWork(replyNode);
-        if (answer && step.status === 'running') {
+        if (answer && step.status === 'running' && !step.thought) {
           work.comment(answer);
           work.commitComment();
           notes.push(answer);

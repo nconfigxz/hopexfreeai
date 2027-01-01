@@ -653,6 +653,9 @@ def create_app(
                     async for _, delta in attempts():
                         if await request.is_disconnected():
                             return
+                        thought = getattr(delta, "reasoning_content", None)
+                        if isinstance(thought, str) and thought and thinking_id is not None:
+                            yield event({"step": {**phase, "status": "running", "thought": thought}})
                         if (delta.content or delta.tool_calls) and thinking_id is not None:
                             yield event({"step": {**phase, "status": "done"}})
                             thinking_id = None
