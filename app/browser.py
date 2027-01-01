@@ -99,6 +99,16 @@ async def _guard(route) -> None:
         await route.abort()
 
 
+def _font_config() -> str:
+    """The pack's own fonts.conf never looks in HOME, which leaves pages with no text."""
+    path = HOME / "hope-fonts.conf"
+    path.write_text('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
+                    f'<dir>{HOME / "fonts"}</dir><cachedir>{HOME / "fonts-cache"}</cachedir>'
+                    '<match target="pattern"><edit name="family" mode="append_last"><string>Open Sans</string></edit></match>'
+                    '</fontconfig>')
+    return str(path)
+
+
 async def _launch():
     """One warm browser per server instance, shared by all replies."""
     global _playwright, _browser
@@ -107,7 +117,7 @@ async def _launch():
         if _browser is None or not _browser.is_connected():
             from playwright.async_api import async_playwright
 
-            env = {**os.environ, "HOME": tempfile.gettempdir(), "FONTCONFIG_PATH": str(HOME / "fonts"),
+            env = {**os.environ, "HOME": tempfile.gettempdir(), "FONTCONFIG_FILE": _font_config(),
                    "LD_LIBRARY_PATH": f"{HOME / 'lib'}:{os.environ.get('LD_LIBRARY_PATH', '')}"}
             if _playwright is None:
                 _playwright = await async_playwright().start()

@@ -183,7 +183,7 @@
     if (!files.length || !(await ask('Delete all files?', undefined, 'Accept'))) return;
     status.textContent = 'Deleting\u2026';
     for (const row of tree.children) row.classList.add('is-leaving');
-    await Promise.all(files.map(remove));
+    await api('/api/files', { method: 'DELETE' });
     status.textContent = '';
     await refresh();
   }

@@ -373,6 +373,15 @@ def create_app(
         files = await file_store.list(workspace=workspace)
         return JSONResponse({"files": [item.metadata() for item in files if not item.name.startswith(".part/")]}, headers={"Cache-Control": "no-store"})
 
+    @application.delete("/api/files", include_in_schema=False)
+    async def delete_all_files(request: Request):
+        require_same_origin(request)
+        workspace = workspace_id(request)
+        # Listed here, not by the page: a running reply can have replaced the ids it holds.
+        for item in await file_store.list(workspace=workspace):
+            await file_store.delete(item.file_id, workspace)
+        return JSONResponse({"deleted": True}, headers={"Cache-Control": "no-store"})
+
     @application.delete("/api/workspace", include_in_schema=False)
     async def delete_workspace(request: Request):
         require_same_origin(request)
@@ -406,8 +415,8 @@ def create_app(
         require_same_origin(request)
         workspace = workspace_id(request)
         await file_store.touch_workspace(workspace)
-        if not await file_store.delete(file_id, workspace):
-            return JSONResponse({"deleted": False}, status_code=404, headers={"Cache-Control": "no-store"})
+        # Already gone counts as deleted.
+        await file_store.delete(file_id, workspace)
         return JSONResponse({"deleted": True}, headers={"Cache-Control": "no-store"})
 
     @application.get("/api/cron/sweep-workspaces", include_in_schema=False)

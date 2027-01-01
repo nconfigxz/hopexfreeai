@@ -14,6 +14,12 @@
     const [name, ticks] = [box.querySelector('b'), box.querySelector('span')];
     const range = box.querySelector('input');
     const fill = box.querySelector('i');
+    for (let n = 0; n < 22; n += 1) {
+      const dot = document.createElement('s');
+      const size = 1.5 + Math.random() * 2.5;
+      dot.style.cssText = `left:${Math.random() * 100}%;top:${8 + Math.random() * 78}%;width:${size}px;height:${size}px;animation-delay:-${Math.random() * 4}s;--x:${Math.random() * 30 - 8}px;--y:${Math.random() * 20 - 10}px;--t:${1.8 + Math.random() * 2.2}s`;
+      fill.append(dot);
+    }
     range.max = Math.max(last, 0);
     range.value = Math.max(0, options.findIndex((o) => o.getAttribute('aria-pressed') === 'true'));
     range.disabled = last < 1;
