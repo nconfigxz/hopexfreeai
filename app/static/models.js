@@ -26,10 +26,12 @@
   const save = el('button', { type: 'submit', className: 'button button-solid', textContent: 'Save' });
   const note = el('small', { className: 'cm-note' });
   const list = el('div', { className: 'cm-models' });
+  const forget = el('button', { type: 'button', className: 'cm-forget', textContent: 'Remove this provider', hidden: true });
+  const skeleton = () => el('div', { className: 'cm-skeleton' }, ...Array.from({ length: 7 }, () => el('i')));
   const side = el('div');
   const form = el('form', {}, el('label', { textContent: 'Base URL' }), url, el('label', { textContent: 'API key' }), key, save);
   const panel = el('dialog', { className: 'cm-panel' }, wheel, title,
-    el('div', { className: 'cm-cols' }, el('div', { className: 'cm-left' }, form, note, list),
+    el('div', { className: 'cm-cols' }, el('div', { className: 'cm-left' }, form, note, list, forget),
       el('aside', {}, el('span', { textContent: 'Saved' }), side)));
   document.body.append(panel);
 
@@ -45,6 +47,7 @@
     note.textContent = '';
     list.replaceChildren();
     if (data.saved[id]) draw(id);
+    saved();
   };
   const center = () => {
     const middle = wheel.getBoundingClientRect().left + wheel.clientWidth / 2;
@@ -135,23 +138,26 @@
     fill();
   }
   function saved() {
+    forget.hidden = !data.saved[P[current]?.[0]];
     side.replaceChildren(...P.filter(([id]) => data.saved[id]).map(([id, name]) => {
-      const remove = el('i', { textContent: '×' });
-      const card = el('button', { type: 'button', className: data.active?.provider === id ? 'on' : '' }, logo(id), el('b', { textContent: name }), remove);
+      // The tint marks the provider on screen; the dot marks the one in use.
+      const card = el('button', { type: 'button', className: [P[current]?.[0] === id && 'on', data.active?.provider === id && 'used'].filter(Boolean).join(' ') }, logo(id), el('b', { textContent: name }));
       card.setAttribute('aria-label', `Saved ${name}`);
-      card.onclick = (e) => {
-        if (e.target !== remove) { go(P.findIndex((p) => p[0] === id)); return; }
-        card.classList.add('is-leaving');
-        window.setTimeout(() => {
-          delete data.saved[id];
-          if (data.active?.provider === id) { data.active = null; apply(true); }
-          keep(); saved();
-          if (P[current][0] === id) { list.replaceChildren(); key.value = ''; }
-        }, 200);
-      };
+      card.onclick = () => go(P.findIndex((p) => p[0] === id));
       return card;
     }));
   }
+
+  forget.addEventListener('click', () => {
+    const [id] = P[current];
+    delete data.saved[id];
+    if (data.active?.provider === id) { data.active = null; apply(true); }
+    keep(); saved();
+    list.replaceChildren();
+    url.value = P[current][2];
+    key.value = '';
+    note.textContent = '';
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -160,7 +166,7 @@
     const entry = { url: url.value.trim(), key: key.value.trim() };
     save.disabled = true;
     note.textContent = '';
-    list.replaceChildren(el('div', { className: 'cm-spin' }));
+    list.replaceChildren(skeleton());
     try {
       const response = await fetch('/api/providers/models', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
