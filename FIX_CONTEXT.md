@@ -129,3 +129,16 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 ### Open notes
 - The one-off `.github/qcard_patch.py` / `qcard-patch.yml` workflow used to apply commit `6457c61` remains in the repository; it only triggers on changes to `.github/qcard_patch.py`.
 - Full Python pytest suite cannot run in this sandbox because app dependencies (fastapi, httpx, pyyaml, sqlalchemy, pytest) are not installed; live production site was checked read-only.
+
+## Work step pre scrollbars removed (2027-01-01)
+
+### Outcome
+- Removed the visible scrollbars from the collapsible step input/output blocks (`.work li pre`) and reasoning text blocks (`.work pre.thought`) only.
+- Kept the existing `max-height: 220px` and `overflow: auto`, so content remains scrollable by touch or wheel, but `scrollbar-width: none`, `-ms-overflow-style: none` and `::-webkit-scrollbar { display: none }` hide the bar. No other UI or layout changed.
+
+### Files and landmarks
+- `app/static/site.css:717-718`: `scrollbar-width: none` plus WebKit scrollbar hide for both step pre selectors.
+
+### Validation
+- `node --check app/static/site.js`, `git diff --check`: passed.
+- Deterministic Playwright run at 420x860 with a long reasoning and output stream: before `scrollbarWidth: auto` and scrollbar visible in screenshot; after `scrollbarWidth: none`, both pre blocks still scroll (`scrollHeight` 939/536 vs `clientHeight` 220), scrollbar absent in screenshot, and the chat page scrollbar remains unchanged. No other CSS rules modified.
