@@ -513,6 +513,15 @@ def create_app(
                 conversation[0]["content"] += " The user's Files right now contain exactly: " + (json.dumps(names[:200]) if names else "nothing") + "."
             except Exception:
                 logger.exception("could not list workspace files")
+        try:
+            guides = [f for f in await file_store.list(workspace=workspace) if f.name.lower() == "agents.md"]
+            if guides:
+                item = await file_store.get(guides[-1].file_id, None, workspace)
+                conversation[0]["content"] += (
+                    "\n\nThe user's AGENTS.md holds their project instructions. Follow them unless they conflict with the rules "
+                    "above.\n<agents_md>\n" + item.data[:20000].decode("utf-8", "replace") + "\n</agents_md>")
+        except Exception:
+            logger.exception("could not read AGENTS.md")
         if allowed_file_ids:
             # Give the exact sizes up front so no tool call is needed to answer "how big is it?".
             attached = await file_store.list(allowed_file_ids, workspace=workspace)

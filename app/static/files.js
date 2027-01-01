@@ -97,6 +97,25 @@
     }
   }
 
+  const isGuide = (file) => file.name.toLowerCase() === 'agents.md';
+  // AGENTS.md is project instructions: it goes to the top of Files, not onto the message.
+  async function saveGuide(file) {
+    busy += 1;
+    status.textContent = 'Saving AGENTS.md\u2026';
+    try {
+      const list = await (await fetch('/api/files', { headers: workspaceHeaders(), credentials: 'same-origin' })).json();
+      const saved = await window.hopeFiles.upload('AGENTS.md', file, 'text/markdown');
+      if (!saved) return;
+      for (const old of list.files.filter((f) => f.name.toLowerCase() === 'agents.md' && f.file_id !== saved.file_id)) {
+        await fetch(`/api/files/${encodeURIComponent(old.file_id)}`, { method: 'DELETE', headers: workspaceHeaders(), credentials: 'same-origin' });
+      }
+      status.textContent = 'AGENTS.md saved to Files. The agent will follow it.';
+      refreshWorkspace();
+    } catch (error) {
+      status.textContent = `AGENTS.md: ${error instanceof Error ? error.message : 'upload failed'}`;
+    } finally { busy -= 1; }
+  }
+
   const isMedia = (file) => /^(image\/(?!svg)|video\/)/.test(file.type);
   const setMedia = (files) => {
     const transfer = new DataTransfer();
@@ -108,7 +127,10 @@
   attachButton.setAttribute('aria-label', 'Add files');
   document.addEventListener('change', (event) => {
     if (event.target !== input) return;
-    const picked = Array.from(input.files);
+    const all = Array.from(input.files);
+    const guide = all.find(isGuide);
+    const picked = all.filter((file) => !isGuide(file));
+    if (guide) { setMedia(picked); void saveGuide(guide); }
     const documents = picked.filter((file) => !isMedia(file));
     // Photos and videos still go to the model directly; keep a copy in the workspace too.
     picked.filter((file) => isMedia(file) && file.size <= MAX_FILE).forEach((file) => window.hopeFiles?.upload(file.name, file, file.type).catch(() => {}));
