@@ -1164,8 +1164,10 @@
       window.cancelAnimationFrame(typing);
       typing = null;
       if (signal.aborted) throw new Error('stopped');
-      if (!answer.trim()) throw new Error('No response. Try again.');
-      if (answer) render(replyNode, answer);
+      // A question card is a complete reply, even without any text.
+      if (!answer.trim() && !ask) throw new Error('No response. Try again.');
+      render(replyNode, answer || 'I asked you a question.');
+      replyNode.classList.remove('is-waiting');
       work?.finish();
       if (current !== session) return;
       // Keep tool records for the last few replies only, so requests stay small.

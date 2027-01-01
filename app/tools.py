@@ -56,7 +56,7 @@ _QUESTION = {"type": "object", "required": ["question"], "properties": {
 TOOLS.append({"type": "function", "function": {"name": "ask_user", "description": (
     "Show the user a question card and stop until they answer. Use it when their choice changes what you do next; "
     "the user can always type their own answer."), "parameters": {"type": "object", "required": ["questions"],
-    "properties": {"questions": {"type": "array", "items": _QUESTION, "description": "1 to 4 questions"}}}}})
+    "properties": {"questions": {"type": "array", "items": _QUESTION, "description": "1 to 10 questions, all in one call"}}}}})
 
 
 def questions_of(args: dict) -> list[dict]:
@@ -68,7 +68,7 @@ def questions_of(args: dict) -> list[dict]:
         except ValueError:
             raw = [raw]
     out = []
-    for item in (raw if isinstance(raw, list) else [raw])[:4]:
+    for item in (raw if isinstance(raw, list) else [raw])[:10]:
         item = item if isinstance(item, dict) else {"question": item}
         options = item.get("options") or []
         if isinstance(options, str):

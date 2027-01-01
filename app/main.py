@@ -682,7 +682,7 @@ def create_app(
                         if trace:
                             yield event({"trace": trace})
                         break
-                    asked = False
+                    asked = []  # several ask_user calls in one turn share one card
                     for number, call in enumerate(calls):
                         call["id"] = call["id"] or f"call_{turn}_{number}"
                     conversation.append({"role": "assistant", "content": text or None, "tool_calls": [
@@ -711,12 +711,12 @@ def create_app(
                         yield event({"step": {**step, "status": "running"}})
                         if call["name"] == "ask_user":
                             card = questions_of(args)
-                            ok = bool(card) and not asked
+                            ok = bool(card)
                             result = ("The question card is on screen. Stop now; the answer arrives in the user's next message."
                                       if ok else "Send one call with at least one question.")
                             if ok:
-                                asked = True
-                                yield event({"ask": card})
+                                asked = (asked + card)[:10]
+                                yield event({"ask": asked})
                         elif call["name"].startswith("browser_"):
                             ok, result, image = await session.run(call["name"], args)
                             shot = image or shot
