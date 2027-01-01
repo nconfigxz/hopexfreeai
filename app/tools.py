@@ -49,6 +49,37 @@ TOOLS = [
 ]
 
 
+_QUESTION = {"type": "object", "required": ["question"], "properties": {
+    "question": {"type": "string"},
+    "type": {"type": "string", "enum": ["single", "multi", "text"], "description": "single choice, multiple choice or typed answer"},
+    "options": {"type": "array", "items": {"type": "string"}, "description": "Choices for single or multi"}}}
+TOOLS.append({"type": "function", "function": {"name": "ask_user", "description": (
+    "Show the user a question card and stop until they answer. Use it when their choice changes what you do next; "
+    "the user can always type their own answer."), "parameters": {"type": "object", "required": ["questions"],
+    "properties": {"questions": {"type": "array", "items": _QUESTION, "description": "1 to 4 questions"}}}}})
+
+
+def questions_of(args: dict) -> list[dict]:
+    """The card to show, tolerating the loose shapes models send."""
+    raw = args.get("questions") or args.get("question") or []
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = [raw]
+    out = []
+    for item in (raw if isinstance(raw, list) else [raw])[:4]:
+        item = item if isinstance(item, dict) else {"question": item}
+        options = item.get("options") or []
+        if isinstance(options, str):
+            options = options.splitlines()
+        options = [str(o.get("label", o) if isinstance(o, dict) else o)[:200] for o in options if o][:8]
+        kind = item.get("type") if item.get("type") in ("single", "multi", "text") else "single"
+        if item.get("question"):
+            out.append({"question": str(item["question"])[:500], "type": kind if options else "text", "options": options})
+    return out
+
+
 def top_urls(result: str, count: int = 3) -> list[str]:
     """First result URLs of a search (the JSON may be cut off)."""
     found = re.findall(r'"url":\s*"(https?://[^"\\]+)"', result)

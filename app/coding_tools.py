@@ -50,7 +50,6 @@ _SPECS = {
     "preview_url": ("Public URL of the web app on port 3000; open it with browser_open to see it", ""),
     "preview_check": ("Request a page from the local web app", "path?"),
     "task_list": ("Save or show the task plan; pass the full list with [x] marks to update it", "tasks?"),
-    "ask_user": ("Ask the user a question, then stop and wait", "question"),
     "save_note": ("Remember a fact about the project", "note"),
     "read_notes": ("Read saved project notes", ""),
 }

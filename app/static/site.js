@@ -460,15 +460,51 @@
     } catch { /* storage blocked or full */ }
   }
 
+  // The answer is sent as a message that repeats each question and its choices, so the model sees the whole card.
+  function questionCard(anchor, questions, done) {
+    const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+    const group = `q${Math.random().toString(36).slice(2)}`;
+    const blocks = questions.map((q, i) => {
+      const picks = (q.type === 'text' ? [] : q.options).map((option) => el('label', {},
+        el('input', { type: q.type === 'multi' ? 'checkbox' : 'radio', name: `${group}-${i}`, value: option }), el('span', { textContent: option })));
+      const typed = el('input', { type: 'text', placeholder: q.type === 'text' ? 'Type your answer' : 'Or type your own' });
+      return { q, typed, node: el('fieldset', {}, el('legend', { textContent: q.question }), ...picks, typed) };
+    });
+    const send = el('button', { type: 'submit', className: 'button button-solid', textContent: 'Answer' });
+    const card = el('form', { className: 'q-card' }, ...blocks.map((b) => b.node), send);
+    const lock = () => card.querySelectorAll('input, button').forEach((n) => { n.disabled = true; });
+    card.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (controller) return; // a reply is still running
+      const parts = [];
+      for (const { q, typed, node } of blocks) {
+        const chosen = [...node.querySelectorAll('input:checked')].map((n) => n.value);
+        const own = typed.value.trim();
+        const answer = q.type === 'multi' ? [...chosen, ...(own ? [own] : [])].join(', ') : own || chosen[0];
+        if (!answer) { typed.focus(); return; }
+        parts.push(`Q: ${q.question}${q.options.length ? ` (options: ${q.options.join(' | ')})` : ''}\nA: ${answer}`);
+      }
+      lock();
+      const box = byId('message');
+      const draft = box.value;
+      box.value = parts.join('\n\n');
+      box.form.requestSubmit();
+      box.value = draft;
+    });
+    anchor.after(card);
+    if (done) lock();
+  }
+
   function restoreChat() {
     if (history.length) return;
     try { history = JSON.parse(localStorage.getItem(CHAT_KEY)) || []; } catch { history = []; }
     if (!history.length) return;
-    for (const { role, content, steps, error } of history) {
+    for (const [index, { role, content, steps, error, ask }] of history.entries()) {
       const node = addNode(role === 'user' ? 'chat-user' : 'chat-reply', role === 'user' ? content : '');
       if (role === 'user') continue;
       if (error) node.textContent = error;
       else render(node, content);
+      if (ask) questionCard(node, ask, index < history.length - 1);
       if (!steps?.length) continue;
       const work = createWork(node);
       steps.forEach((step) => work.step(step));
@@ -751,7 +787,7 @@
     preview_url: { running: 'Getting preview link', done: 'Got preview link' },
     preview_check: { running: 'Checking the app', done: 'Checked the app' },
     task_list: { running: 'Updating the plan', done: 'Updated the plan' },
-    ask_user: { running: 'Preparing a question', done: 'Asked a question' },
+    ask_user: { running: 'Asking you', done: 'Asked you' },
     save_note: { running: 'Saving a note', done: 'Saved a note' },
     read_notes: { running: 'Reading notes', done: 'Read notes' },
   };
@@ -866,7 +902,7 @@
     };
   }
 
-  async function request(messages, effort, onText, onStep, onTrace) {
+  async function request(messages, effort, onText, onStep, onTrace, onAsk) {
     let resume = [];
     let page = '';
     for (;;) {
@@ -897,6 +933,7 @@
         if (data.error) throw new Error(data.error.message);
         if (data.step) onStep?.(data.step);
         if (data.trace) onTrace?.(data.trace);
+        if (data.ask) onAsk?.(data.ask);
         if (data.resume) next = data;
         const text = data.choices?.[0]?.delta?.content;
         if (text) onText(text);
@@ -1073,6 +1110,7 @@
       }
     });
     let trace = null;
+    let ask = null;
     const steps = new Map(); // kept with the reply so they survive a reload
     // Everything the reply showed on screen, so the model knows what the person saw.
     const record = (content, problem) => {
@@ -1081,7 +1119,7 @@
         .slice(-30).map((s) => `- ${stepTitle(s.name, s.status === 'running' ? 'stopped' : s.status, 0)}${s.detail ? `: ${s.detail.slice(0, 100)}` : ''}`),
       ...(problem ? [problem] : [])].join('\n').slice(0, 2500);
       const kept = list.filter((s) => !['thinking', 'reading'].includes(s.name)).slice(-60);
-      return { role: 'assistant', content, ...(trace && { trace }), ...(kept.length && { steps: kept }), ...(seen && { seen }) };
+      return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : content), ...(ask && { ask }), ...(trace && { trace }), ...(kept.length && { steps: kept }), ...(seen && { seen }) };
     };
     try {
       await request(messages, effort, (text) => {
@@ -1105,7 +1143,7 @@
         work.step(step);
         steps.set(step.id, { ...steps.get(step.id), ...step, ...(step.output && { output: step.output.slice(-1000) }) });
         if (step.status === 'done') window.hopeFiles?.refresh();
-      }, (value) => { trace = value; });
+      }, (value) => { trace = value; }, (value) => { ask = value; });
       finalizing = true;
       work?.clearComment();
       window.cancelAnimationFrame(typing);
@@ -1118,6 +1156,7 @@
       // Keep tool records for the last few replies only, so requests stay small.
       history = [...messages.map((item, i) => (item.trace && i < messages.length - 8 ? { role: item.role, content: item.content } : item)),
         record(full(answer))];
+      if (ask) questionCard(replyNode, ask, false);
       updateContext();
       // The server also caps a request at 200 messages.
       if (estimate(history) >= contextLimit - Math.min(maxOutput * 2, contextLimit / 4) || history.length >= 190) {

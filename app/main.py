@@ -43,7 +43,7 @@ from . import browser
 from .file_store import FileStore
 from .file_tools import attached_file_ids, read_attachment
 from . import sandbox
-from .tools import TOOLS, run_tool, top_urls
+from .tools import TOOLS, questions_of, run_tool, top_urls
 from . import custom_models
 from .coding_tools import CODING_NAMES, CODING_TOOLS, wants_coding
 from .upstream import UpstreamClient
@@ -536,8 +536,6 @@ def create_app(
                     return True, await sandbox.image(str(args.get("path", "")), workspace, file_store)
                 except Exception as exc:
                     return False, f"Cannot view it: {str(exc)[:300]}"
-            if name == "ask_user":
-                return True, "Put this question to the user in your reply and stop: " + str(args.get("question", ""))
             try:
                 return await sandbox.tool(name, args, workspace, file_store)
             except Exception as exc:
@@ -663,6 +661,7 @@ def create_app(
                         if trace:
                             yield event({"trace": trace})
                         break
+                    asked = False
                     for number, call in enumerate(calls):
                         call["id"] = call["id"] or f"call_{turn}_{number}"
                     conversation.append({"role": "assistant", "content": text or None, "tool_calls": [
@@ -689,12 +688,20 @@ def create_app(
                             conversation.append({"role": "tool", "tool_call_id": call["id"], "content": pages[seen]})
                             continue
                         yield event({"step": {**step, "status": "running"}})
-                        if call["name"].startswith("browser_"):
+                        if call["name"] == "ask_user":
+                            card = questions_of(args)
+                            ok = bool(card) and not asked
+                            result = ("The question card is on screen. Stop now; the answer arrives in the user's next message."
+                                      if ok else "Send one call with at least one question.")
+                            if ok:
+                                asked = True
+                                yield event({"ask": card})
+                        elif call["name"].startswith("browser_"):
                             ok, result, image = await session.run(call["name"], args)
                             shot = image or shot
                         else:
                             if call["name"] in CODING_NAMES and app_settings.vercel_runtime:
-                                if call["name"] != "ask_user" and not sandbox.is_running(workspace):
+                                if not sandbox.is_running(workspace):
                                     refused = await sandbox.allow(workspace, client_ip, file_store)
                                     if refused:
                                         ok, result = False, refused
@@ -736,6 +743,8 @@ def create_app(
                     trace = trace_of(conversation[base:])
                     if trace:
                         yield event({"trace": trace})
+                    if asked:
+                        break
                     if shot:
                         for item in conversation:
                             if item.get("role") == "user" and isinstance(item.get("content"), list) and item["content"][0].get("text") == SHOT:
