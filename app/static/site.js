@@ -460,9 +460,12 @@
     } catch { /* storage blocked or full */ }
   }
 
-  // The answer is sent as a message that repeats each question and its choices, so the model sees the whole card.
-  function questionCard(anchor, questions, done) {
+  // Answers go to the model as a hidden message; the card only shows Answered or Skipped.
+  let skipCard = null;
+  function questionCard(anchor, questions, item) {
     const el = (tag, props = {}, ...children) => { const n = Object.assign(document.createElement(tag), props); n.append(...children); return n; };
+    const status = () => el('div', { className: 'q-card', textContent: item.askState });
+    if (item.askState) { anchor.after(status()); return; }
     const group = `q${Math.random().toString(36).slice(2)}`;
     const blocks = questions.map((q, i) => {
       const picks = (q.type === 'text' ? [] : q.options).map((option) => el('label', {},
@@ -470,9 +473,21 @@
       const typed = el('input', { type: 'text', placeholder: q.type === 'text' ? 'Type your answer' : 'Or type your own' });
       return { q, typed, node: el('fieldset', {}, el('legend', { textContent: q.question }), ...picks, typed) };
     });
-    const send = el('button', { type: 'submit', className: 'button button-solid', textContent: 'Answer' });
-    const card = el('form', { className: 'q-card' }, ...blocks.map((b) => b.node), send);
-    const lock = () => card.querySelectorAll('input, button').forEach((n) => { n.disabled = true; });
+    const answerButton = el('button', { type: 'submit', className: 'button button-solid', textContent: 'Answer' });
+    const skipButton = el('button', { type: 'button', className: 'button', textContent: 'Skip' });
+    const card = el('form', { className: 'q-card' }, ...blocks.map((b) => b.node), answerButton, skipButton);
+    const close = (state) => {
+      item.askState = state;
+      skipCard = null;
+      card.replaceWith(status());
+      saveChat();
+    };
+    skipCard = () => close('Skipped');
+    skipButton.addEventListener('click', () => {
+      if (controller) return;
+      close('Skipped');
+      send('I skipped your questions. Continue with your best judgment.', [], true);
+    });
     card.addEventListener('submit', (event) => {
       event.preventDefault();
       if (controller) return; // a reply is still running
@@ -484,27 +499,27 @@
         if (!answer) { typed.focus(); return; }
         parts.push(`Q: ${q.question}${q.options.length ? ` (options: ${q.options.join(' | ')})` : ''}\nA: ${answer}`);
       }
-      lock();
-      const box = byId('message');
-      const draft = box.value;
-      box.value = parts.join('\n\n');
-      box.form.requestSubmit();
-      box.value = draft;
+      close('Answered');
+      send(parts.join('\n\n'), [], true);
     });
     anchor.after(card);
-    if (done) lock();
   }
 
   function restoreChat() {
     if (history.length) return;
     try { history = JSON.parse(localStorage.getItem(CHAT_KEY)) || []; } catch { history = []; }
     if (!history.length) return;
-    for (const [index, { role, content, steps, error, ask }] of history.entries()) {
+    for (const [index, item] of history.entries()) {
+      const { role, content, steps, error, ask, hidden } = item;
+      if (hidden) continue;
       const node = addNode(role === 'user' ? 'chat-user' : 'chat-reply', role === 'user' ? content : '');
       if (role === 'user') continue;
       if (error) node.textContent = error;
       else render(node, content);
-      if (ask) questionCard(node, ask, index < history.length - 1);
+      if (ask) {
+        if (index < history.length - 1) item.askState = item.askState || 'Answered';
+        questionCard(node, ask, item);
+      }
       if (!steps?.length) continue;
       const work = createWork(node);
       steps.forEach((step) => work.step(step));
@@ -1060,7 +1075,8 @@
     } else send(message, sending);
   });
 
-  async function send(message, sending) {
+  async function send(message, sending, hidden = false) {
+    skipCard?.();
     let completed = false;
     let compacted = false;
     const current = session;
@@ -1081,7 +1097,7 @@
       chat.appendChild(row);
       scrollDown();
     }
-    if (message) addNode('chat-user', message);
+    if (message && !hidden) addNode('chat-user', message);
     const content = sending.length
       ? [{ type: 'text', text: message || `Describe ${sending.length > 1 ? 'these files' : isVideoUrl(sending[0]) ? 'this video' : 'this image'}.` },
         ...sending.map((url) => (isVideoUrl(url)
@@ -1094,7 +1110,7 @@
         ? { role: item.role, content: `${item.content[0].text} [earlier attachment]` }
         : item));
     }
-    const messages = [...history, { role: 'user', content }];
+    const messages = [...history, { role: 'user', content, ...(hidden && { hidden }) }];
 
     const replyNode = addNode('chat-reply', '');
     updateContext(messages);
@@ -1173,7 +1189,7 @@
       // Keep tool records for the last few replies only, so requests stay small.
       history = [...messages.map((item, i) => (item.trace && i < messages.length - 8 ? { role: item.role, content: item.content } : item)),
         record(full(answer))];
-      if (ask) questionCard(replyNode, ask, false);
+      if (ask) questionCard(replyNode, ask, history[history.length - 1]);
       updateContext();
       // The server also caps a request at 200 messages.
       if (estimate(history) >= contextLimit - Math.min(maxOutput * 2, contextLimit / 4) || history.length >= 190) {

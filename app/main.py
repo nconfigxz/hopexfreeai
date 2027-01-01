@@ -715,7 +715,7 @@ def create_app(
                             result = ("The question card is on screen. Stop now; the answer arrives in the user's next message."
                                       if ok else "Send one call with at least one question.")
                             if ok:
-                                asked = (asked + card)[:10]
+                                asked = asked + card
                                 yield event({"ask": asked})
                         elif call["name"].startswith("browser_"):
                             ok, result, image = await session.run(call["name"], args)
