@@ -135,7 +135,7 @@
   menu.addEventListener('input', (event) => { if (event.target?.matches?.('input[type="range"]')) rememberEffort(); });
 
   const choose = (id, model) => {
-    data.active = model ? { provider: id, model: model.id, context: model.context, levels: model.levels, reasoning: !!model.reasoning } : null;
+    data.active = model ? { provider: id, model: model.id, name: nameOf(model), context: model.context, levels: model.levels, reasoning: !!model.reasoning } : null;
     keep(); apply(true, 'default'); saved();
     for (const row of list.querySelectorAll('[data-model]')) row.classList.toggle('on', row.dataset.model === (model ? model.id : ''));
   };
@@ -155,7 +155,7 @@
           const on = m.hope ? !data.active : data.active?.provider === id && data.active.model === m.id;
           const size = m.hope ? '' : !m.context ? '?' : m.context >= 1e6 ? `${+(m.context / 1e6).toFixed(1)}M` : `${Math.round(m.context / 1000)}K`;
           const row = el('button', { type: 'button', className: on ? 'on' : '', onclick: () => choose(id, m.hope ? null : m) },
-            el('span', { textContent: m.hope ? m.id : nameOf(m), title: m.id }), el('small', { textContent: size }));
+            el('span', { textContent: m.hope ? m.id : nameOf(m), title: m.hope ? m.id : `${nameOf(m)} (${m.id})` }), el('small', { textContent: size }));
           row.dataset.model = m.hope ? '' : m.id;
           row.style.animationDelay = `${Math.min(i, 10) * 30}ms`;
           return row;
@@ -242,6 +242,18 @@
       const a = data.active;
       const s = a && data.saved[a.provider];
       return s ? { provider: a.provider, base_url: s.url, api_key: s.key, model: a.model, reasoning: a.reasoning } : null;
+    },
+    info() {
+      const a = data.active;
+      if (!a) return { custom: false, provider: 'hopexai', provider_name: 'HopeXAI', model: 'hopexai', name: 'Hope (default)', context_window: 1048576 };
+      return {
+        custom: true,
+        provider: a.provider,
+        provider_name: P.find((p) => p[0] === a.provider)?.[1] || a.provider,
+        model: a.model,
+        name: a.name || pretty(a.model),
+        context_window: a.context || 128000,
+      };
     },
   };
   window.setTimeout(() => { apply(true); }, 0);

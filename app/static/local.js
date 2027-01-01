@@ -1,7 +1,7 @@
 // Local-first Files and Skills in IndexedDB, plus the browser half of the /api/test tool bridge.
 (() => {
   const DB_NAME = 'hopexai-local';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   const MAX_FILE = 50_000_000;
   const MAX_SKILLS = 50;
   const MAX_TEXT = 400_000;
@@ -18,6 +18,7 @@
           const db = request.result;
           if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('skills')) db.createObjectStore('skills', { keyPath: 'name' });
+          if (!db.objectStoreNames.contains('previews')) db.createObjectStore('previews', { keyPath: 'id' });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error || new Error('Local storage is unavailable.'));
@@ -216,6 +217,10 @@
       tx.onabort = () => reject(tx.error || new Error('Could not rename.'));
     });
   }
+
+  const savePreview = (record) => put('previews', record);
+  const getPreview = (id) => get('previews', String(id || ''));
+  async function deletePreview(id) { await remove('previews', String(id || '')); }
 
   async function catalogFiles() {
     const rows = await listFiles();
@@ -467,6 +472,36 @@
       if (name === 'new_convo') {
         return { ok: true, result: 'Started a new conversation. The chat will reset now.' };
       }
+      if (name === 'get_model') {
+        const model = window.hopeModel?.info?.() || { custom: false, provider: 'hopexai', provider_name: 'HopeXAI', model: 'hopexai', name: 'Hope (default)', context_window: 1048576 };
+        const chat = window.hopeChatState?.() || {};
+        const limit = Number(chat.context_limit || model.context_window || 1048576);
+        const used = Number(chat.context_used || 0);
+        const percent = limit ? Math.min(100, Math.ceil((used / limit) * 100)) : 0;
+        const effort = String(chat.effort || 'off');
+        const label = String(chat.effort_label || effort);
+        const reasoning = label && label.toLowerCase() !== effort.toLowerCase() ? `${label} (${effort})` : label;
+        return {
+          ok: true,
+          result: [
+            `Current web chat model: ${model.name} (${model.model})`,
+            `Provider: ${model.provider_name || model.provider} (${model.provider}${model.custom ? '' : ', built-in'})`,
+            `Context window: ${limit.toLocaleString()} tokens`,
+            `Context used: ${used.toLocaleString()} tokens (${percent}%)`,
+            `Context remaining: ${Math.max(0, limit - used).toLocaleString()} tokens`,
+            `Reasoning option: ${reasoning}`,
+          ].join('\n'),
+        };
+      }
+      if (name === 'show_preview') {
+        if (!window.hopePreview?.build) throw new Error('Preview support is unavailable in this browser.');
+        const record = await window.hopePreview.build(args);
+        return {
+          ok: true,
+          result: `Preview ready: ${record.title}. It is an offline preview; external network requests and CDN assets are blocked.`,
+          preview: { id: record.id, title: record.title, description: record.description, badge: record.badge, kind: record.kind },
+        };
+      }
       if (name === 'delete_skill' || name === 'uninstall_skill' || name === 'remove_skill') {
         const wanted = String(args.name || '').trim();
         if (!wanted) throw new Error('name is required. Call list_skills to see installed skill names.');
@@ -528,6 +563,9 @@
     clearFiles,
     renameFiles,
     catalogFiles,
+    savePreview,
+    getPreview,
+    deletePreview,
     agentsMd,
     listSkills,
     getSkill,

@@ -532,7 +532,7 @@
     try { history = JSON.parse(localStorage.getItem(CHAT_KEY)) || []; } catch { history = []; }
     if (!history.length) return;
     for (const [index, item] of history.entries()) {
-      const { role, content, steps, error, ask, hidden } = item;
+      const { role, content, steps, error, ask, hidden, previews } = item;
       if (hidden) continue;
       const node = addNode(role === 'user' ? 'chat-user' : 'chat-reply', role === 'user' ? content : '');
       if (role === 'user') continue;
@@ -542,11 +542,16 @@
         if (index < history.length - 1) item.askState = item.askState || 'Answered';
         questionCard(node, ask, item);
       }
-      if (!steps?.length) continue;
-      const work = createWork(node);
-      steps.forEach((step) => work.step(step));
-      work.finish('done');
-      node.previousSibling.querySelector('.work-toggle span').textContent = 'Worked';
+      if (steps?.length) {
+        const work = createWork(node);
+        steps.forEach((step) => work.step(step));
+        work.finish('done');
+        node.previousSibling.querySelector('.work-toggle span').textContent = 'Worked';
+      }
+      for (const preview of previews || []) {
+        const card = window.hopePreview?.card(preview);
+        if (card) node.before(card);
+      }
     }
     updateContext();
   }
@@ -766,6 +771,8 @@
     list_skills: { running: 'Checking skills', done: 'Checked skills' },
     delete_skill: { running: 'Deleting skill', done: 'Deleted skill' },
     new_convo: { running: 'Starting new chat', done: 'Started new chat' },
+    get_model: { running: 'Checking model', done: 'Checked model' },
+    show_preview: { running: 'Building preview', done: 'Preview ready' },
     install_skill: { running: 'Installing skill', done: 'Installed skill' },
     deep_search: { running: 'Researching', done: 'Researched in depth' },
     browser_open: { running: 'Opening page', done: 'Opened page' },
@@ -972,7 +979,7 @@
     };
   }
 
-  async function request(messages, effort, onText, onStep, onTrace, onAsk) {
+  async function request(messages, effort, onText, onStep, onTrace, onAsk, onPreview) {
     let resume = [];
     let page = '';
     let localImages = [];
@@ -1089,6 +1096,7 @@
             output: content.slice(0, 4000),
             status: outcome.ok ? 'done' : 'failed',
           });
+          if (outcome.ok && outcome.preview) onPreview?.(outcome.preview);
           if (outcome.ok && item.name === 'new_convo') {
             startNewChat();
             return;
@@ -1277,6 +1285,7 @@
     });
     let trace = null;
     let ask = null;
+    const previews = [];
     const steps = new Map(); // kept with the reply so they survive a reload
     // Everything the reply showed on screen, so the model knows what the person saw.
     const record = (content, problem) => {
@@ -1285,7 +1294,7 @@
         .slice(-30).map((s) => `- ${stepTitle(s.name, s.status === 'running' ? 'stopped' : s.status, 0, s.detail)}${s.detail && s.name !== 'use_skill' ? `: ${s.detail.slice(0, 100)}` : ''}`),
       ...(problem ? [problem] : [])].join('\n').slice(0, 2500);
       // Keep every step, including reasoning and reading, so the full trace survives a reload.
-      return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : content), ...(ask && { ask }), ...(trace && { trace }), ...(list.length && { steps: list }), ...(seen && { seen }) };
+      return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : content), ...(ask && { ask }), ...(previews.length && { previews }), ...(trace && { trace }), ...(list.length && { steps: list }), ...(seen && { seen }) };
     };
     try {
       await request(messages, effort, (text) => {
@@ -1315,7 +1324,11 @@
           ...(step.output && { output: step.output }),
         });
         if (step.status === 'done') { window.hopeFiles?.refresh(); window.hopeSkills?.refresh(); }
-      }, (value) => { trace = value; }, (value) => { ask = value; });
+      }, (value) => { trace = value; }, (value) => { ask = value; }, (value) => {
+        previews.push(value);
+        const card = window.hopePreview?.card(value);
+        if (card) { replyNode.before(card); scrollDown(); }
+      });
       finalizing = true;
       work?.clearComment();
       window.cancelAnimationFrame(typing);
@@ -1389,8 +1402,16 @@
   }
   byId('new-chat').addEventListener('click', startNewChat);
   window.hopeContext = (limit) => { contextLimit = limit || 1048576; updateContext(); };
+  window.hopeChatState = () => ({
+    effort: effortNode.value,
+    effort_label: (byId('effort-label')?.textContent || '').replace(/^Reasoning:\s*/, ''),
+    context_limit: contextLimit,
+    context_used: estimate(history),
+  });
   window.addEventListener('pageshow', (e) => { if (e.persisted) restoreChat(); });
-  window.setTimeout(restoreChat, 0); // after the other scripts have attached
+  // Wait for every deferred script (including preview.js) to attach before restoring cards.
+  if (document.readyState === 'complete') window.setTimeout(restoreChat, 0);
+  else window.addEventListener('DOMContentLoaded', () => window.setTimeout(restoreChat, 0), { once: true });
 
   window.addEventListener('pagehide', () => {
     session += 1;

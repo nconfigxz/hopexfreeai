@@ -45,6 +45,7 @@ TOOLS = [
     _tool("list_skills", "List the skills installed in the user's browser Skills."),
     _tool("delete_skill", "Delete or uninstall an installed skill from the user's browser Skills. Use this when the user asks to remove, delete or uninstall a skill.", name="Exact installed skill name from the Skills list"),
     _tool("new_convo", "Start a new conversation: clears the current chat history and resets the chat screen. Use this when the user asks for a new chat or conversation."),
+    _tool("get_model", "Get the model used by the current web chat: name, model ID, provider, context window, context used, and the selected reasoning option. Use this when the user asks which model or reasoning setting is active."),
     _tool("browser_click", "Click in the open page.", target="Visible text, or x,y pixel coordinates from a screenshot"),
     _tool("browser_scroll", "Scroll the open page to see more of it.", direction="up or down"),
     _tool("browser_press", "Press keyboard keys, for games and forms.", keys="Space separated, e.g. ArrowUp ArrowUp Enter"),
@@ -64,6 +65,31 @@ TOOLS.append({"type": "function", "function": {"name": "ask_user", "description"
     "Show the user a question card and stop until they answer. Use it when their choice changes what you do next; "
     "the user can always type their own answer."), "parameters": {"type": "object", "required": ["questions"],
     "properties": {"questions": {"type": "array", "items": _QUESTION, "description": "Any number of questions, all in one call"}}}}})
+TOOLS.append({"type": "function", "function": {"name": "show_preview", "description": (
+    "Create a free offline preview inside the user's chat. Provide html (optionally with css/js), markdown, "
+    "a static multi-file project in files with an entry file, or path/file_id of a file in the user's browser Files. "
+    "The chat shows a Preview card; tapping it opens a full-screen offline preview. External network requests, CDNs "
+    "and remote assets are blocked; inline everything needed or provide files/assets directly."), "parameters": {
+    "type": "object", "properties": {
+        "title": {"type": "string", "description": "Preview card title, e.g. Landing page"},
+        "description": {"type": "string", "description": "Short preview description shown on the card"},
+        "badge": {"type": "string", "description": "Small badge label, e.g. HTML, Web app, Markdown, Mobile"},
+        "html": {"type": "string", "description": "HTML body/document for a single-file preview"},
+        "css": {"type": "string", "description": "Optional CSS for a single-file preview"},
+        "js": {"type": "string", "description": "Optional JavaScript for a single-file preview"},
+        "markdown": {"type": "string", "description": "Markdown text for a Markdown preview"},
+        "files": {"type": "object", "additionalProperties": {"type": "string"},
+                  "description": "Static project files: path -> text or data URL. Entry defaults to index.html"},
+        "entry": {"type": "string", "description": "Entry HTML path in files, default index.html"},
+        "path": {"type": "string", "description": "Path of a browser Files item to preview (HTML, Markdown, SVG, image)"},
+        "file_id": {"type": "string", "description": "File ID of a browser Files item to preview"},
+        "viewport": {"type": "string", "enum": ["auto", "phone", "desktop"], "description": "Preview viewport; default auto"},
+        "theme": {"type": "string", "enum": ["light", "dark"], "description": "Card and screen chrome theme; default light"},
+        "background": {"type": "string", "description": "Background color for the preview canvas, e.g. #111111"},
+        "accent": {"type": "string", "description": "Accent color, e.g. #111111"},
+        "height": {"type": "number", "description": "Card preview height in pixels, 160 to 720"},
+        "controls": {"type": "boolean", "description": "Whether to show phone/desktop and reload controls; default true"}},
+    "required": []}}})
 TOOLS.append({"type": "function", "function": {"name": "install_skill", "description": (
     "Install a skill into the user's browser Skills. Provide either a public HTTPS .zip URL containing SKILL.md "
     "or flat Markdown skill files, or a new skill with name, description, instructions and optional supporting files. "

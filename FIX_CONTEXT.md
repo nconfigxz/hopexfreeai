@@ -319,3 +319,24 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 - `node --check app/static/site.js app/static/local.js`, `python3 -m py_compile app/main.py app/tools.py`, `git diff --check`: passed.
 - Headed Chromium against `/test` with mocked `/api/test` SSE: `new_convo` showed `Starting new chat` before reset, cleared chat history to empty, and showed the empty chat state; custom model slider handle matched bar left at min and right at max, with equal 34px height/centered mid; no page errors.
 - Kept `/storage/emulated/0/Badminton/tmp/pw` and `tmp/npm-cache`; removed only test scratch files/server.
+
+## Offline preview tool, `get_model`, and model list layout (2027-01-01)
+
+### Outcome
+- `app/tools.py`, `app/main.py`: added `show_preview` and `get_model` tool schemas, `LOCAL_TOOL_NAMES`, prompt instructions, main CSP `frame-src 'self'`, and `GET /preview-shell` (own CSP, `X-Frame-Options: SAMEORIGIN`, `postMessage` receiver).
+- `app/static/preview.js` (new): offline preview builder for HTML/CSS/JS, Markdown, static multi-file projects (inlines relative CSS/JS/assets), and browser Files; injects offline CSP meta; stores previews in IndexedDB; renders `Preview` chat cards and animated full-screen preview screen with sandboxed opaque-origin iframe, offline pill, phone/desktop/reload controls, back button, and fading offline toast.
+- `app/static/local.js`: IndexedDB DB version 2 with `previews` store, `savePreview`/`getPreview`/`deletePreview`, `show_preview` handler, `get_model` handler (reads model info + chat context/effort; never returns key/base URL).
+- `app/static/site.js`: preview/get_model step titles, preview callback/card insertion/restore persistence, `window.hopeChatState`, delayed restore until deferred scripts load.
+- `app/static/models.js` / `app/static/site.css`: model list single-line ellipsis name + right-aligned nowrap context; `window.hopeModel.info()`; active model stores display name; preview card/screen/toast CSS and reduced-motion rules.
+- `app/static/index.html`: loads `preview.js`.
+- `tests/test_local_bridge.py`: test for `show_preview`/`get_model` bridge, `/preview-shell` CSP, and main `frame-src`.
+
+### Validation
+- Temporary venv: `tests/test_local_bridge.py tests/test_skills.py` 14 passed; suite excluding legacy `tests/test_workspace_store.py` 82 passed; `node --check`, `py_compile`, `git diff --check` passed.
+- Headed Chromium against real app + `/preview-shell`:
+  - `Building preview` step visible, `Preview ready` step done, Preview card rendered.
+  - Preview screen opened; iframe sandbox exact; inline script ran; parent title/localStorage unchanged; external image request blocked by CSP; toast shown and removed after fade; Back closed screen; card restored after reload and reopened from IndexedDB.
+  - Multi-file project bundled CSS/JS and rendered `Bundled` in preview; local browser HTML file preview built.
+  - `get_model` chat step `Checking model`/`Checked model` verified; direct result included custom model name, provider NVIDIA NIM (nvidia), 128,000 context, Max reasoning; secrets/base URL excluded.
+  - Model list long name truncated with ellipsis, context `128K` right-aligned on the same line, no stacking. Screenshots reviewed.
+- Kept reusable `tmp/pw` and `tmp/npm-cache`; removed only preview test scratch files/runtime/venv.

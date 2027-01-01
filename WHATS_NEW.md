@@ -71,6 +71,15 @@ This session moved `/test` Files and Skills to a local-first browser model, remo
 - Added `new_convo` model tool end to end: schema, local bridge routing, `Starting new chat` / `Started new chat` step titles, and local handler. It triggers the same reset as the New chat button, with a session guard so the aborted reply cannot save the old chat.
 - Fixed the reasoning slider handle alignment: fill bar, handle, slider thumb, and tick dots now share the same 34px height and 2px inset, so the moving square is centered on and aligned with the bar at both ends.
 
+## Offline `/test` previews, `get_model`, and model list polish
+
+- Added local tool `show_preview`: single `html`/`css`/`js`, `markdown`, static multi-file `files` + `entry`, or a browser Files `path`/`file_id`. It builds an offline preview, stores it in IndexedDB (`previews` store, DB version 2), shows a `Building preview` → `Preview ready` step, and adds a persistent `Preview` card to chat.
+- Tapping a Preview card opens an animated full-screen preview screen with Back, offline pill, phone/desktop and reload controls (model-configurable `viewport`, `theme`, `background`, `accent`, `controls`), and a sandboxed iframe (`allow-scripts allow-forms allow-modals`, no `allow-same-origin`) loading `/preview-shell`.
+- `/preview-shell` has its own CSP allowing inline preview code with `connect-src 'none'`, `X-Frame-Options: SAMEORIGIN`, and receives compiled HTML via `postMessage`; main CSP adds `frame-src 'self'`. Preview builder inlines relative HTML/CSS/JS/assets and injects an offline CSP meta so external requests/CDNs are blocked. Card/screen/toast animations respect reduced motion.
+- Opening a preview shows a monochrome fading toast: `Offline preview. External network requests and CDN assets are limited.`
+- Added local tool `get_model` with `Checking model` → `Checked model` step; returns current model name/ID, provider, context window/used/remaining/percent, and reasoning option/label without exposing API keys or base URLs.
+- Fixed custom model list rows: model name stays single-line with ellipsis truncation; context size stays fixed right-aligned (`nowrap`, tabular numerals) and never stacks. Full model name/id remains in the title attribute.
+
 ## Validation
 
 - `pytest` via temporary virtualenv: 80 tests passed excluding the untouched legacy `tests/test_workspace_store.py`. `tests/test_skills.py` and `tests/test_local_bridge.py`: 12 passed. Full suite: 81 passed, 3 pre-existing failures in `tests/test_workspace_store.py` (legacy Blob sweep/marker tests, unrelated to these changes).

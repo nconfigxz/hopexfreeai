@@ -319,6 +319,36 @@ async def test_coding_tools_restore_linux_sandbox_path_without_blob_sync(tmp_pat
 
 
 @pytest.mark.asyncio
+async def test_preview_tools_bridge_and_preview_shell_csp(tmp_path):
+    provider = ScriptedProvider([
+        tool_call_stream([
+            {"id": "call_preview", "name": "show_preview", "arguments": {"title": "Demo", "html": "<h1>Hello</h1>"}},
+            {"id": "call_model", "name": "get_model", "arguments": {}},
+        ]),
+    ])
+    async with make_env(tmp_path, provider) as env:
+        client = env["client"]
+        payload = {"messages": [{"role": "user", "content": "Preview a page and show my model."}], "effort": "off"}
+        response = await client.post("/api/test", headers=HEADERS, json=payload)
+        assert response.status_code == 200, response.text
+        events = events_of(response)
+        local = next(event["local"] for event in events if "local" in event)
+        assert [item["name"] for item in local] == ["show_preview", "get_model"]
+        assert local[0]["args"]["title"] == "Demo"
+        step_names = [event["step"]["name"] for event in events if "step" in event]
+        assert "show_preview" in step_names and "get_model" in step_names
+        assert {"show_preview", "get_model"} <= {event.get("step", {}).get("name") for event in events}
+        csp = (await client.get("/test")).headers["content-security-policy"]
+        assert "frame-src 'self'" in csp
+        shell = await client.get("/preview-shell")
+        assert shell.status_code == 200
+        shell_csp = shell.headers["content-security-policy"]
+        assert "script-src 'unsafe-inline'" in shell_csp
+        assert "connect-src 'none'" in shell_csp
+        assert "hope-preview-ready" in shell.text
+
+
+@pytest.mark.asyncio
 async def test_import_extract_routes_are_stateless_and_validated(tmp_path):
     async with make_env(tmp_path) as env:
         client = env["client"]
