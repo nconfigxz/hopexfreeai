@@ -819,8 +819,11 @@
         if (output) {
           const box = document.createElement('details');
           const summary = document.createElement('summary');
+          const label = document.createElement('div');
           const text = document.createElement('pre');
-          summary.textContent = 'Output';
+          // The step itself is the toggle; only a thin arrow marks it.
+          label.append(...entry.item.childNodes);
+          summary.appendChild(label);
           text.textContent = output;
           box.append(summary, text);
           entry.item.appendChild(box);

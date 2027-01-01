@@ -675,7 +675,7 @@ def create_app(
                                 ok, result = await run_tool(call["name"], args, file_store=file_store, allowed_file_ids=allowed_file_ids, workspace_id=workspace)
                         if call["name"] == "view_image" and ok:
                             shot, result = result, f"The image {args.get('path')} is attached below."
-                        shown_output = {"output": str(result)[-4000:]} if call["name"] in CODING_NAMES else {}
+                        shown_output = {"output": str(result)[-4000:] if call["name"] in CODING_NAMES else str(result)[:4000]}
                         yield event({"step": {**step, **shown_output, "status": "done" if ok else "failed"}})
                         if call["name"] == "web_search" and ok:
                             # Read the best three results at once, each shown as its own step.
@@ -685,7 +685,7 @@ def create_app(
                                 yield event({"step": {"id": read["id"], "name": "web_fetch", "detail": read["detail"], "status": "running"}})
                             fetched = await asyncio.gather(*(run_tool("web_fetch", {"url": r["url"]}) for r in reads))
                             for read, (read_ok, page) in zip(reads, fetched):
-                                yield event({"step": {"id": read["id"], "name": "web_fetch", "status": "done" if read_ok else "failed"}})
+                                yield event({"step": {"id": read["id"], "name": "web_fetch", "output": str(page)[:4000], "status": "done" if read_ok else "failed"}})
                                 if read_ok:
                                     pages[read["url"]] = page[:10000]
                                     result += f"\n\nPage {read['url']}:\n{page[:10000]}"

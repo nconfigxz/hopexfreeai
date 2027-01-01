@@ -578,7 +578,11 @@ h2 {
 .ws-popup small { display: block; margin-bottom: 14px; color: #666; }
 
 .work li details { font-size: 12px; color: #666; }
-.work li summary { cursor: pointer; }
+.work li summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; cursor: pointer; }
+.work li summary::-webkit-details-marker { display: none; }
+.work li summary > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.work li summary::after { content: ''; flex: none; width: 6px; height: 6px; margin-right: 4px; border: solid #999; border-width: 1px 1px 0 0; transform: rotate(45deg); transition: transform .2s ease; }
+.work li details[open] summary::after { transform: rotate(135deg); }
 .work li pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 8px; background: #f4f4f4; border-radius: 6px; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .topbar-actions { display: flex; align-items: center; gap: 16px; }
 button.back-link { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; cursor: pointer; }
