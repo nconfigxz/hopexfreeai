@@ -17,6 +17,7 @@
     'New folder': '<path d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5"/>',
     'Download ZIP': '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
     Rename: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+    'Delete all': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M9.5 11l5 5M14.5 11l-5 5"/>',
     Delete: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   };
   const icon = (name, action) => {
@@ -178,6 +179,15 @@
     await leave(path);
     await refresh();
   }
+  async function eraseAll() {
+    if (!files.length || !(await ask('Delete all files?', undefined, 'Accept'))) return;
+    status.textContent = 'Deleting\u2026';
+    for (const row of tree.children) row.classList.add('is-leaving');
+    await Promise.all(files.map(remove));
+    status.textContent = '';
+    await refresh();
+  }
+
   function save(blob, name) {
     const link = el('a', { href: URL.createObjectURL(blob), download: name });
     link.click();
@@ -296,7 +306,8 @@
   });
   sheet.append(el('div', { className: 'ws-actions' },
     icon('Upload', () => picker.click()), icon('New file', create(false)), icon('New folder', create(true)),
-    icon('Download ZIP', run(() => (files.length ? zip(files, 'workspace.zip') : fail(new Error('No files yet.')))))), status, tree, picker);
+    icon('Download ZIP', run(() => (files.length ? zip(files, 'workspace.zip') : fail(new Error('No files yet.'))))),
+    icon('Delete all', run(eraseAll))), status, tree, picker);
   // A click on the dialog itself (not its contents) is a tap on the backdrop.
   sheet.onclick = (event) => { if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) shut(sheet); };
   document.body.append(sheet, viewer);
