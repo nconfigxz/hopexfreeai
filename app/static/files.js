@@ -110,6 +110,9 @@
         await fetch(`/api/files/${encodeURIComponent(old.file_id)}`, { method: 'DELETE', headers: workspaceHeaders(), credentials: 'same-origin' });
       }
       status.textContent = 'AGENTS.md saved to Files. The agent will follow it.';
+      const shown = status.textContent;
+      // Clear it after a moment, unless something newer is showing.
+      window.setTimeout(() => { if (status.textContent === shown) status.textContent = ''; }, 3000);
       refreshWorkspace();
     } catch (error) {
       status.textContent = `AGENTS.md: ${error instanceof Error ? error.message : 'upload failed'}`;
