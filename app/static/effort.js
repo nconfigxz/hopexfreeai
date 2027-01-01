@@ -10,7 +10,7 @@
     const last = options.length - 1;
     const box = document.createElement('div');
     box.className = 'heat';
-    box.innerHTML = '<b></b><div class="heat-track"><i></i><span></span><input type="range" min="0" step="1" aria-label="Reasoning level"></div><small></small>';
+    box.innerHTML = '<b></b><div class="heat-track"><i></i><span></span><em></em><input type="range" min="0" step="1" aria-label="Reasoning level"></div><small></small>';
     const [name, ticks] = [box.querySelector('b'), box.querySelector('span')];
     const range = box.querySelector('input');
     const fill = box.querySelector('i');

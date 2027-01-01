@@ -683,19 +683,21 @@ button.back-link { border: 0; background: none; padding: 0; font: inherit; font-
 .cm-models .still button { animation: none; }
 
 .effort-panel > button { display: none; }
-.effort-panel { min-width: 240px; }
-.heat { width: 100%; box-sizing: border-box; padding: 12px; --c: #c4c4c4; }
-.heat b { display: block; font-size: 13px; margin-bottom: 10px; }
-.heat small { display: block; margin-top: 8px; font-size: 11px; color: #999; }
-.heat-track { position: relative; height: 20px; background: #f1f1f1; }
-.heat-track i { position: absolute; inset: 0 auto 0 0; width: calc(10px + (100% - 10px) * var(--part, 0)); background-color: var(--c); transition: width .35s ease, background-color .2s; }
-.heat-track span { position: absolute; inset: 0 4px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
-.heat-track u { width: 2px; height: 8px; background: rgba(0,0,0,.15); }
-.heat-track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
-.heat-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 28px; border-radius: 0; background: #111; border: 0; }
-.heat-track input::-moz-range-thumb { width: 10px; height: 28px; border-radius: 0; background: #111; border: 0; }
-.heat[data-level=low] { --c: #8fb4d9; } .heat[data-level=mid] { --c: #4f9d69; } .heat[data-level=high] { --c: #d98a2b; }
-.heat[data-level=max] { --c: #c93a32; } .heat[data-level=max] b { color: #c93a32; }
-.heat[data-level=max] .heat-track i { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0,0,0,.18) 6px 12px); background-size: 16.97px 100%; animation: heat-flow .6s linear infinite; }
-@keyframes heat-flow { to { background-position: 16.97px 0; } }
-@media (prefers-reduced-motion: reduce) { .heat .heat-track i { animation: none !important; transition: none; } }
+.effort-panel { min-width: min(300px, calc(100vw - 90px)); border-radius: 14px; }
+.heat { width: 100%; box-sizing: border-box; padding: 14px 10px 10px; --c: #6ea04c; }
+.heat b { display: block; margin: 0 6px 12px; font-size: 17px; color: var(--c); transition: color .3s; }
+.heat small { display: none; }
+.heat-track { position: relative; height: 40px; border: 1px solid #e2e2e2; border-radius: 11px; background: #f5f5f5; }
+.heat-track i { position: absolute; inset: 3px; border-radius: 8px; background: linear-gradient(90deg, #6ea04c, #14a88a 35%, #0a8fd0 68%, #8b5cf6); clip-path: inset(0 calc((100% - 34px) * (1 - var(--part, 0))) 0 0 round 8px); transition: clip-path .4s cubic-bezier(.2,.8,.2,1); }
+.heat-track i::after { content: ""; position: absolute; inset: 0; opacity: 0; background-image: radial-gradient(circle, #fff 1.3px, transparent 1.8px), radial-gradient(circle, rgba(255,255,255,.7) 1px, transparent 1.5px); background-size: 61px 34px, 43px 34px; background-position: 7px 3px, 25px 17px; }
+.heat:not([data-level=none]) .heat-track i::after { opacity: .8; animation: heat-spark 2.4s linear infinite; }
+.heat[data-level=max] .heat-track i::after { opacity: 1; animation-duration: .8s; }
+.heat-track span { position: absolute; inset: 0 17px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+.heat-track u { width: 6px; height: 6px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.14); }
+.heat-track em { position: absolute; top: 3px; left: calc(3px + (100% - 40px) * var(--part, 0)); width: 34px; height: 34px; box-sizing: border-box; border: 2px solid var(--c); border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); pointer-events: none; transition: left .4s cubic-bezier(.2,.8,.2,1), border-color .3s; }
+.heat-track input { position: absolute; inset: 3px; width: calc(100% - 6px); height: 34px; margin: 0; opacity: 0; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
+.heat-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; }
+.heat-track input::-moz-range-thumb { width: 34px; height: 34px; border: 0; }
+.heat[data-level=low], .heat[data-level=mid] { --c: #14a88a; } .heat[data-level=high] { --c: #0a8fd0; } .heat[data-level=max] { --c: #8b5cf6; }
+@keyframes heat-spark { to { background-position: 68px 3px, 68px 17px; } }
+@media (prefers-reduced-motion: reduce) { .heat .heat-track i, .heat .heat-track em { transition: none; } .heat .heat-track i::after { animation: none !important; } }
