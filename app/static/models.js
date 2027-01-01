@@ -35,6 +35,10 @@
       el('aside', {}, el('span', { textContent: 'Saved' }), side)));
   document.body.append(panel);
 
+  const keyBox = (id) => {
+    key.value = '';
+    key.placeholder = data.saved[id]?.key ? 'API key saved. Type and save to change it.' : 'API key';
+  };
   let current = -1;
   const show = (index) => {
     if (index === current) return;
@@ -42,7 +46,8 @@
     const [id, name, base] = P[index];
     title.textContent = name;
     url.value = data.saved[id]?.url || base;
-    key.value = data.saved[id]?.key || '';
+    // A saved key is never shown again; leaving the box empty keeps it.
+    keyBox(id);
     note.textContent = '';
     list.replaceChildren();
     if (data.saved[id]) draw(id);
@@ -163,15 +168,18 @@
     keep(); saved();
     list.replaceChildren();
     url.value = P[current][2];
-    key.value = '';
+    keyBox(id);
     note.textContent = '';
   });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const [id] = P[current];
-    if (!url.value.trim() || !key.value.trim()) { note.textContent = 'Enter the base URL and API key.'; return; }
-    const entry = { url: url.value.trim(), key: key.value.trim() };
+    const old = data.saved[id];
+    const entry = { url: url.value.trim(), key: key.value.trim() || old?.key };
+    if (!entry.url || !entry.key) { note.textContent = 'Enter the base URL and API key.'; return; }
+    // Nothing changed and the models are already here: no need to fetch again.
+    if (old?.models?.length && old.url === entry.url && old.key === entry.key) { keyBox(id); note.textContent = ''; draw(id); return; }
     save.disabled = true;
     note.textContent = '';
     list.replaceChildren(skeleton());
@@ -192,6 +200,7 @@
     }
     keep(); saved();
     if (P[current][0] !== id) return;
+    keyBox(id);
     draw(id);
     if (!data.saved[id].models.length) {
       const manual = el('input', { placeholder: 'Model name, then press Enter' });
