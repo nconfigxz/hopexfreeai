@@ -1,6 +1,7 @@
 """One Linux microVM per chat workspace (Vercel Sandbox), created only when a tool needs it."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -9,8 +10,9 @@ from datetime import timedelta
 from pathlib import Path
 
 HOME = "/vercel/sandbox"
-DAILY_STARTS_PER_IP = 10
-_starts: dict[str, list[float]] = {}  # best effort: resets when the function instance does
+DAILY_PER_IP = 5  # workspaces with Linux, per visitor per day
+DAILY_TOTAL = 40  # and for the whole site, to protect the shared monthly plan
+_usage: dict[str, dict] = {}
 _live: set[str] = set()
 HELPER = Path(__file__).with_name("sandbox_helper.py").read_bytes()
 TOOL = f"{HOME}/.hope/tool-{hashlib.sha256(HELPER).hexdigest()[:12]}.py"
@@ -21,15 +23,53 @@ def _name(workspace: str) -> str:
     return "ws-" + hashlib.sha256(workspace.encode()).hexdigest()[:40]
 
 
-def allow(workspace: str, ip: str) -> bool:
-    if workspace in _live:
-        return True
-    now = time.time()
-    recent = [t for t in _starts.get(ip, []) if now - t < 86400]
-    if len(recent) >= DAILY_STARTS_PER_IP:
-        return False
-    _starts[ip] = [*recent, now]
-    return True
+async def allow(workspace: str, ip: str, store) -> str | None:
+    """Why this workspace may not use Linux today, or None. The count survives server restarts.
+
+    Only a workspace's first start of the day is written, because storage writes are a limited quota."""
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    who = hashlib.sha256(f"{day}:{ip}".encode()).hexdigest()[:16]
+    box = _name(workspace)[3:19]
+    path = f"quota/{day}.json"
+    blob = store._sdk() if hasattr(store, "_sdk") else None
+    used = _usage.get(day, {})
+    if blob is not None:
+        try:
+            used = json.loads((await blob.get_blob(path, access="private")).body)
+        except Exception:
+            pass  # no record yet today, or storage is unavailable: use this server's count
+    mine = used.get(who, [])
+    if box in mine:
+        return None
+    if len(mine) >= DAILY_PER_IP:
+        return "The daily Linux limit for this visitor is reached. Try again tomorrow."
+    if sum(map(len, used.values())) >= DAILY_TOTAL:
+        return "The site's daily Linux limit is reached. Try again tomorrow."
+    used[who] = [*mine, box]
+    _usage.clear()
+    _usage[day] = used
+    if blob is not None:
+        try:
+            await blob.put_blob(path, json.dumps(used).encode(), access="private", content_type="application/json",
+                                allow_overwrite=True, cache_control_max_age=60)
+        except Exception:
+            pass
+    return None
+
+
+async def image(path: str, workspace: str, store) -> str:
+    """A picture from the project as a data URL the model can look at."""
+    kinds = {"png": "png", "jpg": "jpeg", "jpeg": "jpeg", "webp": "webp", "gif": "gif"}
+    kind = kinds.get(path.rsplit(".", 1)[-1].lower())
+    if not kind:
+        raise ValueError("Only png, jpg, webp or gif images can be viewed. Convert it first.")
+    box = await start(workspace)
+    await pull(box, store, workspace)
+    full = path if path.startswith("/") else f"{HOME}/project/{path}"
+    data = await _bytes(box, full)
+    if len(data) > 3_000_000:
+        raise ValueError("That image is over 3 MB. Make a smaller copy first.")
+    return f"data:image/{kind};base64," + base64.b64encode(data).decode()
 
 
 async def _box(workspace: str):
@@ -37,7 +77,7 @@ async def _box(workspace: str):
 
     box, _ = await sandbox.get_or_create_sandbox(
         name=_name(workspace), persistent=True,
-        execution_time_limit=timedelta(minutes=15),
+        execution_time_limit=timedelta(minutes=10),
         ports=[3000],
         resources=sandbox.SandboxResources(vcpus=1, memory=2048),
         snapshot_expiration=timedelta(days=1),

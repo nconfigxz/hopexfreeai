@@ -34,6 +34,8 @@ _SPECS = {
     "list_jobs": ("List background jobs", ""),
     "job_logs": ("Read a job's output", "job"),
     "wait_job": ("Wait up to 100 seconds for a job to finish; call again if it is still running", "job"),
+    "playwright_script": ("Run a full Python Playwright script in Linux (installed on first use); save screenshots in the project, then view_image them", "code"),
+    "view_image": ("Look at an image file (png, jpg, webp, gif), such as a chart, render or screenshot", "path"),
     "stop_job": ("Stop a job", "job"),
     "run_tests": ("Run the tests", "command?"),
     "lint": ("Lint the project", ""),

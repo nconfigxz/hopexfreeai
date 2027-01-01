@@ -28,6 +28,8 @@ TOOLS = [
     _tool("deep_search", "Research a topic in depth: searches and returns the text of several pages at once.", query="Research question"),
     _tool("browser_open", "Open a page in real Chromium. Returns rendered page structure and a screenshot; use for dynamic or visual pages.", url="Page URL"),
     _tool("browser_screenshot", "Attach a sharp screenshot plus rendered text, tables, controls and image metadata for the open page."),
+    _tool("browser_run", "Fastest way to use a website: run many Playwright actions in one call. One per line: goto URL | click TEXT_OR_SELECTOR | click x,y | fill FIELD = value | select FIELD = value | type text | press Enter | wait 500 | wait TEXT | scroll down | text SELECTOR | js expression. Stops at the first failure and returns a screenshot.", steps="Actions, one per line"),
+    _tool("browser_resize", "Switch the browser between phone and desktop size to check a layout.", device="phone or desktop"),
     _tool("browser_zoom", "Magnify or reset the open page to inspect small text, image details or numeric labels; screenshot follows automatically.", level="Zoom percentage, 80 to 250; e.g. 150 or 200, use 100 to reset"),
     _tool("file_list", "List the names and IDs of attached files without reading their contents."),
     _tool("file_read", "Read the full text of one attached text, PDF, or Office document on demand; does not apply a character truncation.", file_id="Opaque ID shown beside an attachment or returned by file_list"),

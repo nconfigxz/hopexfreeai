@@ -112,6 +112,35 @@ def jobs_file():
     return os.path.join(META, "jobs.json")
 
 
+BUDGET = 1200  # seconds of command time per workspace per day
+TIMED = {"terminal", "run_code", "run_tests", "lint", "format_code", "type_check", "git_clone", "wait_job", "start_job", "playwright_script"}
+
+
+def spent(extra=0.0):
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    record = load("usage.json", {})
+    seconds = (record.get("seconds", 0) if record.get("day") == day else 0) + extra
+    if extra:
+        save("usage.json", {"day": day, "seconds": seconds})
+    return seconds
+
+
+def metered(name, args):
+    if name not in TIMED:
+        return run(name, args)
+    if spent() >= BUDGET:
+        raise RuntimeError("Today's 20 minutes of command time are used up. Reading and editing files still works.")
+    started = time.time()
+    try:
+        output = run(name, args)
+    finally:
+        # Waiting is idle time, so it costs only a tenth.
+        total = spent((time.time() - started) * (0.1 if name == "wait_job" else 1))
+    if total > BUDGET - 300:
+        output += f"\n(About {max(0, int(BUDGET - total))} seconds of command time left today.)"
+    return output
+
+
 def load(name, default):
     try:
         with open(os.path.join(META, name)) as handle:
@@ -226,13 +255,19 @@ def run(name, a):
         with open(script, "w") as handle:
             handle.write(g("code"))
         return shell(f"{runner} {quote(script)}")
+    if name == "playwright_script":
+        ready = os.path.join(META, "playwright.ok")
+        if not os.path.exists(ready):
+            shell("pip install -q playwright && python3 -m playwright install --with-deps chromium")
+            write(ready, "ok")
+        return run("run_code", {"language": "python", "code": g("code")})
     if name == "start_job":
         os.makedirs(META, exist_ok=True)
         os.makedirs(ROOT, exist_ok=True)
         jobs = load("jobs.json", [])
         log = os.path.join(META, f"job{len(jobs) + 1}.log")
         with open(log, "w") as handle:
-            process = subprocess.Popen(["bash", "-lc", f"(\n{g('command')}\n)\necho $? > {quote(log + '.exit')}"], cwd=ROOT, stdout=handle, stderr=handle,
+            process = subprocess.Popen(["timeout", str(BUDGET), "bash", "-lc", f"(\n{g('command')}\n)\necho $? > {quote(log + '.exit')}"], cwd=ROOT, stdout=handle, stderr=handle,
                                        stdin=subprocess.DEVNULL, start_new_session=True)
         jobs.append({"id": len(jobs) + 1, "pid": process.pid, "command": g("command"), "log": log})
         save("jobs.json", jobs)
@@ -317,7 +352,7 @@ def run(name, a):
 if __name__ == "__main__":
     os.makedirs(ROOT, exist_ok=True)
     try:
-        print(run(sys.argv[1], json.load(sys.stdin)), end="")
+        print(metered(sys.argv[1], json.load(sys.stdin)), end="")
     except Exception as error:
         print(f"{type(error).__name__}: {error}", end="")
         sys.exit(1)

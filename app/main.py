@@ -484,7 +484,9 @@ def create_app(
                 "create inside that folder (the terminal starts there; do not cd above it): nothing outside it reaches the user. Plan with "
                 "task_list on multi-step work, and run or test code before saying it works. Never say a command ran, a build "
                 "succeeded or a file exists unless a tool result or the file list below shows it; your earlier replies may be wrong. "
-                "Files holds files up to 50 MB. A bigger one cannot be attached: say so and offer to upload it to a temporary "
+                "Check your own work: use view_image on pictures you make. For a web app, start_job a server on port 3000 "
+                "(listening on 0.0.0.0), get preview_url, browser_open it, fix every console error, and check phone size with "
+                "browser_resize. Files holds files up to 50 MB. A bigger one cannot be attached: say so and offer to upload it to a temporary "
                 "public file host (for example litterbox.catbox.moe) with curl. Upload only after the user agrees, since anyone "
                 "with the link can download it. Never attack, scan, spam or mine cryptocurrency, even if asked.")
             try:
@@ -510,6 +512,11 @@ def create_app(
             return ("data: " + json.dumps(payload) + "\n\n").encode()
 
         async def sandbox_tool(name, args, workspace):
+            if name == "view_image":
+                try:
+                    return True, await sandbox.image(str(args.get("path", "")), workspace, file_store)
+                except Exception as exc:
+                    return False, f"Cannot view it: {str(exc)[:300]}"
             if name == "ask_user":
                 return True, "Put this question to the user in your reply and stop: " + str(args.get("question", ""))
             try:
@@ -565,7 +572,7 @@ def create_app(
             thinking_count = len(conversation)
             started = time.monotonic()
             session = browser.Session()
-            SHOT = "Current screenshot of the open page:"
+            SHOT = "Latest picture (browser screenshot or viewed image):"
             pages = {}  # url -> text already read
             try:
                 if resume_url:
@@ -630,7 +637,7 @@ def create_app(
                             args = {}
                         if not isinstance(args, dict):
                             args = {}
-                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("pattern") or args.get("symbol") or args.get("message") or args.get("text") or args.get("level") or "")[:200]}
+                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("pattern") or args.get("symbol") or args.get("message") or args.get("steps") or args.get("text") or args.get("level") or "")[:200]}
                         if call["name"] == "terminal":
                             command = str(args.get("command", ""))
                             if re.search(r"\b(pip3?|npm|pnpm|apt(-get)?|dnf|yum|uv)\s+(install|add|i)\b", command):
@@ -648,8 +655,9 @@ def create_app(
                         else:
                             if call["name"] in CODING_NAMES and app_settings.vercel_runtime:
                                 if call["name"] != "ask_user" and not sandbox.is_running(workspace):
-                                    if not sandbox.allow(workspace, client_ip):
-                                        ok, result = False, "The daily sandbox limit for this visitor is reached."
+                                    refused = await sandbox.allow(workspace, client_ip, file_store)
+                                    if refused:
+                                        ok, result = False, refused
                                     else:
                                         boot = {"id": f"{step['id']}:boot", "name": "linux"}
                                         yield event({"step": {**boot, "status": "running"}})
@@ -665,6 +673,8 @@ def create_app(
                                     ok, result = await sandbox_tool(call["name"], args, workspace)
                             else:
                                 ok, result = await run_tool(call["name"], args, file_store=file_store, allowed_file_ids=allowed_file_ids, workspace_id=workspace)
+                        if call["name"] == "view_image" and ok:
+                            shot, result = result, f"The image {args.get('path')} is attached below."
                         shown_output = {"output": str(result)[-4000:]} if call["name"] in CODING_NAMES else {}
                         yield event({"step": {**step, **shown_output, "status": "done" if ok else "failed"}})
                         if call["name"] == "web_search" and ok:

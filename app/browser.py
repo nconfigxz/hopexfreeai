@@ -233,15 +233,26 @@ class Session:
     def __init__(self) -> None:
         self.context = None
         self.page = None
+        self.problems: list[str] = []
+        self.size = {"width": 1280, "height": 900}
+
+    def _note(self, text: str) -> None:
+        if len(self.problems) < 30:
+            self.problems.append(text[:300])
 
     async def _open(self, url: str) -> None:
         if not await public_url(url):
             raise PermissionError
         if self.page is None:
             browser = await _launch()
-            self.context = await browser.new_context(viewport={"width": 1280, "height": 900}, device_scale_factor=1)
+            self.context = await browser.new_context(viewport=self.size, device_scale_factor=1)
             await self.context.route("**/*", _guard)
             self.page = await self.context.new_page()
+            self.page.on("console", lambda m: m.type in ("error", "warning") and self._note(f"console {m.type}: {m.text}"))
+            self.page.on("pageerror", lambda e: self._note(f"uncaught: {e}"))
+            self.page.on("requestfailed", lambda r: self._note(f"request failed: {r.url}"))
+            self.page.on("response", lambda r: r.status >= 400 and self._note(f"HTTP {r.status}: {r.url}"))
+        self.problems.clear()
         await self.page.goto(url, wait_until="domcontentloaded", timeout=20000)
 
     async def _settle(self) -> None:
@@ -252,7 +263,7 @@ class Session:
 
     async def _state(self) -> str:
         data = await self.page.evaluate(SNAPSHOT)
-        return json.dumps({"url": self.page.url, "title": await self.page.title(),
+        return json.dumps({"url": self.page.url, "title": await self.page.title(), "console_errors": self.problems,
                            "text": data["text"][:18000], "headings": data["headings"],
                            "tables": data["tables"], "elements": data["elements"],
                            "images": data["images"], "visuals": data["visuals"]}, ensure_ascii=False)
@@ -266,9 +277,78 @@ class Session:
             await self.page.goto("about:blank")
             raise PermissionError
 
+    async def _script(self, steps: str) -> str:
+        """Run many browser actions in one call, so a task needs no model turn per click."""
+        done = []
+        for number, line in enumerate([s.strip() for s in steps.splitlines() if s.strip()][:40], 1):
+            verb, _, rest = line.partition(" ")
+            verb, rest = verb.lower(), rest.strip()
+            try:
+                if verb == "goto":
+                    await self._open(rest[:2000])
+                    done.append(f"{number}. {line}")
+                    continue
+                if self.page is None:
+                    raise ValueError("start with: goto <url>")
+                x, _, y = rest.partition(",")
+                if verb == "click" and x.strip().isdigit() and y.strip().isdigit():
+                    await self.page.mouse.click(int(x), int(y))
+                elif verb == "click":
+                    await self._find(rest).click(timeout=5000)
+                elif verb in ("fill", "select"):
+                    target, _, value = rest.partition(" = ")
+                    field = self._find(target)
+                    await (field.fill(value, timeout=5000) if verb == "fill" else field.select_option(value, timeout=5000))
+                elif verb == "type":
+                    await self.page.keyboard.type(rest[:500])
+                elif verb == "press":
+                    for key in rest.split()[:30]:
+                        await self.page.keyboard.press(key, delay=40)
+                elif verb == "wait" and rest.isdigit():
+                    await self.page.wait_for_timeout(min(int(rest), 10000))
+                elif verb == "wait":
+                    await self._find(rest).wait_for(timeout=10000)
+                elif verb == "scroll":
+                    await self.page.mouse.wheel(0, -600 if rest == "up" else 600)
+                elif verb == "text":
+                    done.append(f"{number}. " + (await self._find(rest or "body").inner_text(timeout=5000))[:4000])
+                    continue
+                elif verb == "js":
+                    done.append(f"{number}. " + json.dumps(await self.page.evaluate(rest), default=str)[:4000])
+                    continue
+                else:
+                    raise ValueError("unknown action")
+                await self._check()
+                done.append(f"{number}. {line}")
+            except PermissionError:
+                raise
+            except Exception as exc:
+                done.append(f"{number}. FAILED {line}: {str(exc).splitlines()[0][:200] if str(exc) else type(exc).__name__}")
+                break
+        return "\n".join(done)
+
+    def _find(self, target: str):
+        """A CSS/Playwright selector when it looks like one, otherwise visible text."""
+        if target.startswith(("#", ".", "[", "css=", "xpath=", "//", "role=", "text=")) or target in ("body", "input", "button", "textarea", "select", "canvas", "form", "h1"):
+            return self.page.locator(target).first
+        return self.page.get_by_text(target).or_(self.page.get_by_label(target)).or_(self.page.get_by_placeholder(target)).first
+
     async def _act(self, name: str, args: dict) -> tuple[str, str | None]:
         if name == "browser_open":
             await self._open(str(args.get("url", ""))[:2000])
+        elif name == "browser_resize":
+            phone = str(args.get("device", "")).lower().startswith(("phone", "mobile"))
+            self.size = {"width": 390, "height": 844} if phone else {"width": 1280, "height": 900}
+            if self.page is None:
+                return f"Viewport set to {self.size}. Open a page next.", None
+            await self.page.set_viewport_size(self.size)
+        elif name == "browser_run":
+            report = await self._script(str(args.get("steps", "")))
+            if self.page is None:
+                return report, None
+            await self._settle()
+            await self._check()
+            return f"{report}\n\nPage now: {await self._state()}", await self._shot()
         elif self.page is None:
             raise LookupError
         elif name == "browser_screenshot":
