@@ -464,10 +464,11 @@
     if (history.length) return;
     try { history = JSON.parse(localStorage.getItem(CHAT_KEY)) || []; } catch { history = []; }
     if (!history.length) return;
-    for (const { role, content, steps } of history) {
+    for (const { role, content, steps, error } of history) {
       const node = addNode(role === 'user' ? 'chat-user' : 'chat-reply', role === 'user' ? content : '');
       if (role === 'user') continue;
-      render(node, content);
+      if (error) node.textContent = error;
+      else render(node, content);
       if (!steps?.length) continue;
       const work = createWork(node);
       steps.forEach((step) => work.step(step));
@@ -1073,6 +1074,15 @@
     });
     let trace = null;
     const steps = new Map(); // kept with the reply so they survive a reload
+    // Everything the reply showed on screen, so the model knows what the person saw.
+    const record = (content, problem) => {
+      const list = [...steps.values()].filter((s) => s.name !== 'writing');
+      const seen = [...list.filter((s) => !['thinking', 'reading'].includes(s.name) || s.status !== 'done' || problem)
+        .slice(-30).map((s) => `- ${stepTitle(s.name, s.status === 'running' ? 'stopped' : s.status, 0)}${s.detail ? `: ${s.detail.slice(0, 100)}` : ''}`),
+      ...(problem ? [problem] : [])].join('\n').slice(0, 2500);
+      const kept = list.filter((s) => !['thinking', 'reading'].includes(s.name)).slice(-60);
+      return { role: 'assistant', content, ...(trace && { trace }), ...(kept.length && { steps: kept }), ...(seen && { seen }) };
+    };
     try {
       await request(messages, effort, (text) => {
         // Type it live in the reply; a following step moves it into the work list.
@@ -1107,8 +1117,7 @@
       if (current !== session) return;
       // Keep tool records for the last few replies only, so requests stay small.
       history = [...messages.map((item, i) => (item.trace && i < messages.length - 8 ? { role: item.role, content: item.content } : item)),
-        { role: 'assistant', content: full(answer), ...(trace && { trace }),
-          ...(steps.size && { steps: [...steps.values()].filter((s) => !['thinking', 'reading', 'writing'].includes(s.name)).slice(-60) }) }];
+        record(full(answer))];
       updateContext();
       // The server also caps a request at 200 messages.
       if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) {
@@ -1125,7 +1134,7 @@
       if (signal.aborted) {
         if (steering) {
           // Keep the interrupted turn so the next message can redirect it.
-          if (!compacted) history = [...messages, { role: 'assistant', content: full(shown) || '(interrupted)' }];
+          if (!compacted) history = [...messages, record(full(shown) || '(interrupted)', 'The user interrupted this reply.')];
           if (!shown) replyNode.remove();
           updateContext();
           return;
@@ -1134,13 +1143,16 @@
           updateContext();
           return;
         }
-        if (full(shown)) history = [...messages, { role: 'assistant', content: full(shown) }];
-        else replyNode.textContent = 'Stopped.';
+        history = [...messages, record(full(shown) || '(stopped)', 'The user pressed Stop.')];
+        if (!full(shown)) replyNode.textContent = 'Stopped.';
         updateContext();
         return;
       }
       replyNode.classList.remove('md');
       replyNode.textContent = error instanceof Error ? error.message : 'Something went wrong.';
+      const failed = record(full(shown) || '(the reply failed)', `The reply failed. Error shown to the user: ${replyNode.textContent}`);
+      history = [...messages, { ...failed, ...(!full(shown) && { error: replyNode.textContent }) }];
+      updateContext();
       if (!hasDraft()) {
         messageNode.value = message;
         setFiles(sending);
