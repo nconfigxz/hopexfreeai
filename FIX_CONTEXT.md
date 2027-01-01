@@ -102,3 +102,30 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 - Live production size check: uploaded a synthetic 79-byte HTML file; metadata reported 79 bytes and the model's `file_list` response also said exactly 79 bytes. Only `file_list` ran (no `file_read`), proving listing remains metadata-only; the temporary workspace was deleted with HTTP 200.
 - The protected cron route and 15-minute schedule are configured, but an authenticated scheduled invocation has not yet been observed or verified.
 - Remaining product gap: uploads still go through the FastAPI Function and remain capped near 4 MB on Vercel. A private-store direct-upload token flow has not been implemented or security-tested, so do not claim unbounded file uploads.
+
+## Question card: unlimited questions, Answered/Skipped states (2027-01-01)
+
+### Outcome
+- The `ask_user` question card no longer caps question count, question text length, option count, option length or the aggregate number of questions collected across several `ask_user` calls in one turn (`app/tools.py`, `app/main.py`). Several `ask_user` calls in the same turn are merged into one card with no truncation.
+- Answering a card collapses it in place to a `.q-card` status row reading `Answered`; the submitted Q/A text is sent to the model as a hidden user message (`hidden: true`) so it never appears as a normal chat bubble.
+- Pressing `Skip` collapses the card to `Skipped` and sends the hidden message `I skipped your questions. Continue with your best judgment.`
+- Sending any normal message while a card is active collapses the card to `Skipped` before the message is sent. Queued messages and a page reload with an active card are handled; finished statuses persist in `localStorage` across reloads and hidden answer messages stay out of the restored transcript.
+- Production already serves this behavior: `https://hopexfreeai.vercel.app/static/site.js` contains the `skipCard`/`askState` logic and `origin/main` includes implementation commit `6457c61`.
+
+### Key code landmarks
+- `app/tools.py:52-80`: `ask_user` schema says "Any number of questions"; `questions_of()` keeps every question, option and full question string.
+- `app/main.py:712-719`: `ask_user` appends cards with `asked = asked + card` (no 10-question cap).
+- `app/static/site.js:463-506`: `questionCard()` renders the form, `Answered`/`Skipped` status row, Skip button, and hidden-message submission.
+- `app/static/site.js:508-530`: `restoreChat()` skips hidden messages, restores saved `askState`, and marks older legacy cards answered.
+- `app/static/site.js:1078-1114`: `send(..., hidden = false)` calls `skipCard?.()` so any non-answer message marks the card `Skipped`, and attaches `hidden: true` to programmatic answer messages.
+- `tests/test_question_card.py`: regression tests for unlimited parsing and schema.
+
+### Validation evidence
+- `node --check app/static/site.js`, `python3 -m py_compile app/main.py app/tools.py`, `git diff --check`: passed.
+- Local deterministic Playwright run against static `index.html`/`site.js` with a stubbed `/api/test` stream at phone width 420x860: 12-question card renders 12 fieldsets; submitting all 12 answers shows `Answered` and sends hidden Q/A payload; Skip button shows `Skipped` with hidden skip message; sending a normal chat message without answering shows `Skipped` with the normal (non-hidden) message sent; `Skipped` and `Answered` persist across reload; an active card survives reload and remains answerable; no page errors. Screenshots reviewed: `qcard_form.png` (long scrolling card) and `qcard_answered.png` (`Answered` status followed by next reply).
+- Direct `questions_of()` check: 25 questions, 15 options each, 911-character stem all preserved; `ask_user` schema has no `maxItems`; `app/main.py` has no count cap.
+- `tests/test_question_card.py`: 3 tests passed with stubbed optional runtime imports in this dependency-free sandbox.
+
+### Open notes
+- The one-off `.github/qcard_patch.py` / `qcard-patch.yml` workflow used to apply commit `6457c61` remains in the repository; it only triggers on changes to `.github/qcard_patch.py`.
+- Full Python pytest suite cannot run in this sandbox because app dependencies (fastapi, httpx, pyyaml, sqlalchemy, pytest) are not installed; live production site was checked read-only.
