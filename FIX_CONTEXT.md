@@ -296,3 +296,13 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 ### Validation
 - `node --check app/static/models.js app/static/site.js` and `git diff --check`: passed.
 - Headed Chromium test against the real `/test` page/scripts at 390x844: built-in High persisted across reload; custom model with levels low/medium/high/max selected Max through the slider, stored `nvidia:m1: max`, kept Max across reload and New chat; switching to another model selected Default and stored `nvidia:m2: default`; no page errors. Temp Playwright/browser artifacts cleaned.
+
+## Skills outside-tap dismissal and delete_skill tool (2027-01-01)
+
+### Outcome
+- Skills sheet and installer no longer render X close icons; both dismiss when pressing outside the panel, and the detail dialog also closes on outside tap. Escape/cancel and detail/save buttons remain.
+- Added `delete_skill` schema to `app/tools.py`, `LOCAL_TOOL_NAMES` in `app/main.py`, `delete_skill`/`uninstall_skill`/`remove_skill` handling in `app/static/local.js`, prompt mention in `app/main.py`, and `Deleting skill`/`Deleted skill` step titles in `app/static/site.js`. Deletion removes the skill from browser IndexedDB and emits the existing local change event.
+
+### Validation
+- `node --check app/static/skills.js app/static/local.js app/static/site.js`, `python3 -m py_compile app/main.py app/tools.py`, `git diff --check`: passed.
+- Headed Chromium against real `/test` scripts: no `[aria-label="Close"]` in skills sheet or installer; outside click dismissed sheet, installer, and detail; `hopeLocal.runTool('delete_skill', {name:'helper'})` returned success and removed the skill from IndexedDB; no page errors. Temp test artifacts cleaned.

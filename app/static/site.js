@@ -764,6 +764,7 @@
     use_skill: { running: 'Use skill', done: 'Use skill' },
     read_skill_file: { running: 'Reading skill file', done: 'Read skill file' },
     list_skills: { running: 'Checking skills', done: 'Checked skills' },
+    delete_skill: { running: 'Deleting skill', done: 'Deleted skill' },
     install_skill: { running: 'Installing skill', done: 'Installed skill' },
     deep_search: { running: 'Researching', done: 'Researched in depth' },
     browser_open: { running: 'Opening page', done: 'Opened page' },

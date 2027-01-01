@@ -28,21 +28,25 @@
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); shut(dialog); });
     return dialog;
   };
+  const outside = (dialog) => (event) => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) shut(dialog);
+  };
 
   const sheet = el('dialog', { className: 'ws-sheet skills-sheet' });
   const listNode = el('div', { className: 'skills-list' });
   const status = el('small', { className: 'ws-status' });
   const addButton = icon('Install a skill', () => openInstaller());
   addButton.classList.add('skills-add');
-  const closeButton = icon('Close', () => shut(sheet));
   addButton.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">${paths.Plus}</svg>`;
   const head = el('div', { className: 'skills-head' },
     el('div', { className: 'skills-title' }, el('b', { textContent: 'Skills' }), el('small', { textContent: 'Installed in this browser' })),
-    el('div', { className: 'skills-head-actions' }, addButton, closeButton));
-  const note = el('p', { className: 'skills-note', textContent: 'The model can load a skill\'s instructions with use_skill. Supporting files are read on demand and never executed.' });
+    el('div', { className: 'skills-head-actions' }, addButton));
+  const note = el('p', { className: 'skills-note', textContent: 'The model can load a skill\'s instructions with use_skill. Supporting files are read on demand and never executed. Tap outside this panel to close it.' });
   sheet.append(head, note, status, listNode);
   animated(sheet);
-  sheet.onclick = (event) => { if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) shut(sheet); };
+  sheet.addEventListener('click', outside(sheet));
   document.body.append(sheet);
 
   let skills = [];
@@ -122,6 +126,7 @@
     const close = el('button', { type: 'button', className: 'button button-solid', textContent: 'Close', onclick: () => shut(detail) });
     detail.append(el('div', { className: 'skills-detail-head' }, title, close), description, files, instructions,
       el('div', { className: 'skills-detail-foot' }, deleteButton));
+    detail.addEventListener('click', outside(detail));
     detail.onclose = () => detail.remove();
     document.body.append(detail);
     detail.showModal();
@@ -187,12 +192,11 @@
       }
     } },
       el('div', { className: 'skills-installer-head' },
-        el('b', { textContent: 'Install skills' }),
-        el('button', { type: 'button', className: 'ws-icon', title: 'Close', 'aria-label': 'Close', onclick: () => shut(dialog) })),
-      el('small', { className: 'skills-installer-note', textContent: 'Choose a .zip package with SKILL.md files or flat Markdown skill files.' }),
+        el('b', { textContent: 'Install skills' })),
+      el('small', { className: 'skills-installer-note', textContent: 'Choose a .zip package with SKILL.md files or flat Markdown skill files. Tap outside this panel to close it.' }),
       drop, error,
       el('div', { className: 'ws-buttons' }, cancel, installButton));
-    form.querySelector('.ws-icon').innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">${paths.Close}</svg>`;
+    dialog.addEventListener('click', outside(dialog));
     dialog.append(form);
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);

@@ -60,6 +60,11 @@ This session moved `/test` Files and Skills to a local-first browser model, remo
 - `models.js` restores the saved valid level for the current model on load instead of forcing Off. Slider and menu changes are remembered.
 - Switching models now selects `Default` when that option exists (falling back to the model's first option, e.g. Off for the built-in Hope model), rather than changing to Off.
 
+## Skills dismissal and delete tool
+
+- Removed the X close buttons from the Skills sheet and installer; users dismiss them by tapping outside the panel (Escape still works). Detail dialog also closes on outside tap.
+- Added model-facing `delete_skill` local tool (schema, bridge routing, `Deleted skill` step title, local handler with delete/uninstall aliases) so the model can remove installed skills itself instead of telling the user to do it in browser Skills. Prompt now lists `delete_skill`.
+
 ## Validation
 
 - `pytest` via temporary virtualenv: 80 tests passed excluding the untouched legacy `tests/test_workspace_store.py`. `tests/test_skills.py` and `tests/test_local_bridge.py`: 12 passed. Full suite: 81 passed, 3 pre-existing failures in `tests/test_workspace_store.py` (legacy Blob sweep/marker tests, unrelated to these changes).

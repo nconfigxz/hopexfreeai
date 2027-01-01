@@ -464,6 +464,15 @@
         const text = await extractOnServer(file.blob, file.name, mode, member, archive);
         return { ok: true, result: clip(text) };
       }
+      if (name === 'delete_skill' || name === 'uninstall_skill' || name === 'remove_skill') {
+        const wanted = String(args.name || '').trim();
+        if (!wanted) throw new Error('name is required. Call list_skills to see installed skill names.');
+        const skills = await listSkills();
+        const skill = skills.find((item) => item.name === wanted) || skills.find((item) => item.name === normalizeSkillName(wanted));
+        if (!skill) throw new Error(`No installed skill named "${wanted}". Installed skills: ${skills.map((item) => item.name).join(', ') || 'none'}.`);
+        await deleteSkill(skill.name);
+        return { ok: true, result: `Deleted skill "${skill.name}" from the user's browser Skills.` };
+      }
       if (name === 'use_skill') {
         const wanted = String(args.name || '').trim();
         if (!wanted) throw new Error('name is required. Call list_skills to see installed skill names.');

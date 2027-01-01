@@ -43,6 +43,7 @@ TOOLS = [
     _tool("use_skill", "Load an installed skill's instructions before following it. Call this first when the user's task matches an installed skill.", name="Exact installed skill name from the Skills list"),
     _tool("read_skill_file", "Read a supporting file inside an installed skill (script, reference, template or image). Call use_skill first.", name="Installed skill name", path="Supporting file path listed by use_skill"),
     _tool("list_skills", "List the skills installed in the user's browser Skills."),
+    _tool("delete_skill", "Delete or uninstall an installed skill from the user's browser Skills. Use this when the user asks to remove, delete or uninstall a skill.", name="Exact installed skill name from the Skills list"),
     _tool("browser_click", "Click in the open page.", target="Visible text, or x,y pixel coordinates from a screenshot"),
     _tool("browser_scroll", "Scroll the open page to see more of it.", direction="up or down"),
     _tool("browser_press", "Press keyboard keys, for games and forms.", keys="Space separated, e.g. ArrowUp ArrowUp Enter"),
