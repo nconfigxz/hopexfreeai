@@ -94,8 +94,13 @@
   async function refresh() {
     if (!sheet.open) return;
     files = (await (await api('/api/files')).json()).files;
+    // Redraw only when something changed, so reopening the sheet stays still.
+    const next = JSON.stringify([files.map((f) => [f.file_id, f.name]), !!document.querySelector('.chat-user')]);
+    if (next === drawn) return;
+    drawn = next;
     draw();
   }
+  let drawn = '';
   let shown = new Set(); // rows already on screen do not animate again
   const leave = (path) => new Promise((done) => {
     for (const row of tree.children) if (row.dataset.path?.startsWith(path) && (path.endsWith('/') || row.dataset.path === path)) row.classList.add('is-leaving');
@@ -295,6 +300,6 @@
   // A click on the dialog itself (not its contents) is a tap on the backdrop.
   sheet.onclick = (event) => { if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) shut(sheet); };
   document.body.append(sheet, viewer);
-  byId('ws-open').addEventListener('click', run(async () => { status.textContent = ''; shown = new Set(); sheet.showModal(); await refresh(); }));
+  byId('ws-open').addEventListener('click', run(async () => { status.textContent = ''; tree.querySelectorAll('.is-new').forEach((row) => row.classList.remove('is-new')); sheet.showModal(); await refresh(); }));
   window.hopeFiles = { refresh: () => refresh().catch(fail), tooLarge, upload };
 })();
