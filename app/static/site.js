@@ -439,25 +439,47 @@
 
   function estimate(messages) {
     let total = 0;
-    for (const { content } of messages) {
+    for (const { content, trace, seen } of messages) {
       for (const part of Array.isArray(content) ? content : [{ type: 'text', text: content }]) {
         total += part.type === 'text' ? Math.ceil(part.text.length / 3) : 1024;
       }
+      if (Array.isArray(trace)) total += Math.ceil(JSON.stringify(trace).length / 3);
+      if (typeof seen === 'string') total += Math.ceil(seen.length / 3);
     }
     return total;
   }
 
   // Images and video are too large for browser storage, so only their text is kept.
+  // Every step, including reasoning/reading, stays saved with its trace so a reload
+  // restores the same UI and the model keeps the earlier tool context. Only oversized
+  // step text or, near the storage quota, older traces are trimmed as a last resort.
   function saveChat() {
     if (!history.length) return;
-    let items = history.map((item) => (Array.isArray(item.content)
+    const base = history.map((item) => (Array.isArray(item.content)
       ? { ...item, content: `${item.content[0].text} [earlier attachment]` } : item));
-    try {
-      try { localStorage.setItem(CHAT_KEY, JSON.stringify(items)); } catch {
-        items = items.map(({ role, content }) => ({ role, content }));
-        localStorage.setItem(CHAT_KEY, JSON.stringify(items));
-      }
-    } catch { /* storage blocked or full */ }
+    const trimSteps = (items, limit) => items.map((item) => (Array.isArray(item.steps)
+      ? { ...item, steps: item.steps.map((step) => ({
+        ...step,
+        ...(typeof step.thought === 'string' && step.thought.length > limit ? { thought: step.thought.slice(0, limit) } : {}),
+        ...(typeof step.output === 'string' && step.output.length > limit ? { output: step.output.slice(0, limit) } : {}),
+      })) } : item));
+    const withoutOldTraces = (items) => items.map((item, index, list) => {
+      if (!item.trace || index >= list.length - 8) return item;
+      const { trace, ...rest } = item;
+      return rest;
+    });
+    const lean = withoutOldTraces(trimSteps(base, 500));
+    const attempts = [
+      base,
+      trimSteps(base, 8000),
+      trimSteps(base, 2000),
+      trimSteps(base, 500),
+      lean,
+      trimSteps(lean, 120),
+    ];
+    for (const items of attempts) {
+      try { localStorage.setItem(CHAT_KEY, JSON.stringify(items)); return; } catch { /* try a smaller copy */ }
+    }
   }
 
   // Answers go to the model as a hidden message; the card only shows Answered or Skipped.
@@ -936,41 +958,49 @@
     let resume = [];
     let page = '';
     for (;;) {
-    let next = null;
-    const response = await fetch('/api/test', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(window.hopeWorkspace?.headers?.() || {}) },
-      body: JSON.stringify({ messages, effort, resume, page, custom: window.hopeModel?.custom() || undefined }),
-      credentials: 'same-origin',
-      signal: controller?.signal,
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data?.error?.message || `Request failed (HTTP ${response.status}).`);
-    }
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-      for (const line of lines) {
-        if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
-        const data = JSON.parse(line.slice(5));
-        if (data.error) throw new Error(data.error.message);
-        if (data.step) onStep?.(data.step);
-        if (data.trace) onTrace?.(data.trace);
-        if (data.ask) onAsk?.(data.ask);
-        if (data.resume) next = data;
-        const text = data.choices?.[0]?.delta?.content;
-        if (text) onText(text);
+      let next = null;
+      // Only send what the chat endpoint reads. Steps power the restored UI; trace
+      // and seen rebuild the model's earlier tool context on the server.
+      const wire = messages.map(({ role, content, trace, seen }) => ({
+        role,
+        content,
+        ...(Array.isArray(trace) && trace.length ? { trace } : {}),
+        ...(typeof seen === 'string' && seen && { seen }),
+      }));
+      const response = await fetch('/api/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(window.hopeWorkspace?.headers?.() || {}) },
+        body: JSON.stringify({ messages: wire, effort, resume, page, custom: window.hopeModel?.custom() || undefined }),
+        credentials: 'same-origin',
+        signal: controller?.signal,
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data?.error?.message || `Request failed (HTTP ${response.status}).`);
       }
-    }
-    if (!next) return;
-    ({ resume, page } = next);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
+          const data = JSON.parse(line.slice(5));
+          if (data.error) throw new Error(data.error.message);
+          if (data.step) onStep?.(data.step);
+          if (data.trace) onTrace?.(data.trace);
+          if (data.ask) onAsk?.(data.ask);
+          if (data.resume) next = data;
+          const text = data.choices?.[0]?.delta?.content;
+          if (text) onText(text);
+        }
+      }
+      if (!next) return;
+      ({ resume, page } = next);
     }
   }
 
@@ -1107,7 +1137,7 @@
     // Only the newest attachments are resent, to keep requests small.
     if (sending.length) {
       history = history.map((item) => (Array.isArray(item.content)
-        ? { role: item.role, content: `${item.content[0].text} [earlier attachment]` }
+        ? { ...item, content: `${item.content[0].text} [earlier attachment]` }
         : item));
     }
     const messages = [...history, { role: 'user', content, ...(hidden && { hidden }) }];
@@ -1149,8 +1179,8 @@
       const seen = [...list.filter((s) => !['thinking', 'reading'].includes(s.name) || s.status !== 'done' || problem)
         .slice(-30).map((s) => `- ${stepTitle(s.name, s.status === 'running' ? 'stopped' : s.status, 0)}${s.detail ? `: ${s.detail.slice(0, 100)}` : ''}`),
       ...(problem ? [problem] : [])].join('\n').slice(0, 2500);
-      const kept = list.filter((s) => !['thinking', 'reading'].includes(s.name)).slice(-60);
-      return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : content), ...(ask && { ask }), ...(trace && { trace }), ...(kept.length && { steps: kept }), ...(seen && { seen }) };
+      // Keep every step, including reasoning and reading, so the full trace survives a reload.
+      return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : content), ...(ask && { ask }), ...(trace && { trace }), ...(list.length && { steps: list }), ...(seen && { seen }) };
     };
     try {
       await request(messages, effort, (text) => {
@@ -1172,7 +1202,13 @@
           replyNode.replaceChildren();
         }
         work.step(step);
-        steps.set(step.id, { ...steps.get(step.id), ...step, ...(step.output && { output: step.output.slice(-1000) }) });
+        const previous = steps.get(step.id) || {};
+        steps.set(step.id, {
+          ...previous,
+          ...step,
+          ...(step.thought && { thought: (previous.thought || '') + step.thought }),
+          ...(step.output && { output: step.output }),
+        });
         if (step.status === 'done') window.hopeFiles?.refresh();
       }, (value) => { trace = value; }, (value) => { ask = value; });
       finalizing = true;
@@ -1186,9 +1222,7 @@
       replyNode.classList.remove('is-waiting');
       work?.finish();
       if (current !== session) return;
-      // Keep tool records for the last few replies only, so requests stay small.
-      history = [...messages.map((item, i) => (item.trace && i < messages.length - 8 ? { role: item.role, content: item.content } : item)),
-        record(full(answer))];
+      history = [...messages, record(full(answer))];
       if (ask) questionCard(replyNode, ask, history[history.length - 1]);
       updateContext();
       // The server also caps a request at 200 messages.

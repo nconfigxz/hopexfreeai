@@ -155,3 +155,32 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 ### Validation
 - Deterministic Playwright probe against the real page and CSS with a streamed reasoning + output step, Chromium 161 at 420x860: before fix, closing details dropped height from 190px to 14px immediately at t=0; after fix, sampled frames animate through 190 -> 163.2 -> 88.7 -> 55 -> 27.2 -> 18.3 -> 14.4px over roughly 250ms, and reopening works. Outer `.work-body` close still animates 67 -> 52.2 -> 22.3 -> 5 -> 0px.
 - Browser supports checks: `CSS.supports('selector(::details-content)')` and `CSS.supports('interpolate-size', 'allow-keywords')` both true. `git diff --check` passed; only the three CSS rule lines were added.
+
+## Step persistence and model context across refresh (2027-01-01)
+
+### Outcome
+- Completed replies now retain every Work step across a refresh, including `thinking` and `reading` reasoning steps that were previously filtered out and entries beyond the old 60-step limit. Full reasoning text is accumulated and full tool output (up to the server-emitted size) is saved.
+- Assistant history keeps `steps`, `trace` and `seen` for every turn instead of stripping fields from messages older than 8 entries, and attachment compaction preserves the rest of each message object. This keeps the rendered steps and the model's earlier tool-call/results context available after refresh.
+- `/api/test` requests now send only `role`, `content`, `trace` and `seen`. This keeps the old tool context in the wire format the server already consumes without shipping UI-only `steps` data.
+- Browser storage quota fallback no longer strips all step/trace fields on failure. It progressively trims oversized step thought/output text and, only if still full, drops traces older than the last 8 messages while keeping every message and step entry.
+- The context meter estimate now includes `trace` and `seen`, matching the data sent with each request.
+
+### Files and landmarks
+- `app/static/site.js:440-477`: `estimate()` and `saveChat()` persistence/fallback logic.
+- `app/static/site.js:957-1008`: `request()` wire filtering and indented stream loop.
+- `app/static/site.js:1137-1141`: attachment compaction preserves each history item's metadata.
+- `app/static/site.js:1177-1229`: `record()` keeps all steps; `onStep` accumulates reasoning thought and full output; completed history no longer strips old traces/steps.
+- `app/static/site.js:530-552`: existing `restoreChat()` renders all saved steps, now including reasoning and reading.
+
+### Validation
+- `node --check app/static/site.js`, `python3 -m py_compile app/main.py app/tools.py`, `git diff --check`: passed.
+- Deterministic Playwright test (Chromium 161, headed Xvfb, 420x900) against the real `/test` page/scripts with mocked `/api/test` SSE:
+  - One reply with 6 reasoning chunks, 65 sequential tool steps with full output, a reading step and trace saved 67/67 steps and the complete reasoning/output/trace; reload restored all 67 steps, full reasoning text, full 3,200+ char output, "Worked" trace and final answer.
+  - Seeded 10 messages (5 turns) with reasoning/tool steps and traces, reloaded, sent another turn, then reloaded and sent one more: all 15 restored steps remained, `localStorage` retained the oldest assistant steps/trace after the new turn, and the oldest trace (`call_1`) was still sent in the later `/api/test` request while `steps` was absent from the wire payload.
+  - Storage-quota simulation rejecting saves over 7,000 chars retried progressively (attempts 20058, 16022, 8801, 2801) and saved all 4 step entries, current trace and content instead of dropping fields.
+  - Zero page errors or console errors. Reviewed screenshot `tmp/steps_restored.png` after refresh showing restored reasoning and tool output.
+- Mocked SSE validates client persistence, ordering and request payload; server `with_traces`/`trace_of` already consume the same `trace`/`seen` shape and were not modified.
+
+### Open notes
+- Older chats already saved by the previous script may have lost steps/traces before this fix; those missing fields cannot be reconstructed from the browser copy.
+- Playwright test script and screenshot live in `/storage/emulated/0/Badminton/tmp/` and are cleaned after verification.
