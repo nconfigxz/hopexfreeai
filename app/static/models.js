@@ -109,17 +109,23 @@
     keep(); apply(true); saved();
     draw(P[current][0]);
   };
+  const WORDS = { gpt: 'GPT', glm: 'GLM', ai: 'AI', vl: 'VL', it: 'IT', deepseek: 'DeepSeek', openai: 'OpenAI', minimax: 'MiniMax' };
+  // Used when neither the provider nor the catalog gives a name: claude-opus-4.8 -> Claude Opus 4.8
+  const pretty = (modelId) => modelId.split('/').pop().split(/[-_:]+/)
+    .map((w) => WORDS[w.toLowerCase()] || w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  const nameOf = (m) => m.name || pretty(m.id);
+
   function draw(id) {
     const models = data.saved[id]?.models || [];
     const search = el('input', { type: 'search', placeholder: `Search ${models.length} models` });
     const rows = el('div');
     const fill = () => {
-      rows.replaceChildren(...[{ id: 'Hope (default)', hope: true }, ...models.filter((m) => m.id.toLowerCase().includes(search.value.toLowerCase()))]
+      rows.replaceChildren(...[{ id: 'Hope (default)', hope: true }, ...models.filter((m) => `${m.id} ${nameOf(m)}`.toLowerCase().includes(search.value.toLowerCase()))]
         .slice(0, 200).map((m, i) => {
           const on = m.hope ? !data.active : data.active?.provider === id && data.active.model === m.id;
           const size = m.hope ? '' : !m.context ? '?' : m.context >= 1e6 ? `${+(m.context / 1e6).toFixed(1)}M` : `${Math.round(m.context / 1000)}K`;
           const row = el('button', { type: 'button', className: on ? 'on' : '', onclick: () => choose(id, m.hope ? null : m) },
-            el('span', { textContent: m.id }), el('small', { textContent: size }));
+            el('span', { textContent: m.hope ? m.id : nameOf(m), title: m.id }), el('small', { textContent: size }));
           row.style.animationDelay = `${Math.min(i, 10) * 30}ms`;
           return row;
         }));

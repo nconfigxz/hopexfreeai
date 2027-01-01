@@ -62,6 +62,12 @@ def _entry(item: dict) -> tuple[str, dict] | None:
         info["reasoning"] = "reasoning" in item["supported_parameters"]
     if isinstance(item.get("thinking"), bool):
         info["reasoning"] = item["thinking"]
+    # Google's "name" is the id, so its displayName comes first.
+    for key in ("display_name", "displayName", "name"):
+        label = item.get(key)
+        if isinstance(label, str) and label and label.removeprefix("models/") != name and "/" not in label:
+            info["name"] = label[:100]
+            break
     return name, info
 
 
@@ -130,7 +136,7 @@ async def list_models(custom: dict) -> list[dict]:
         reasoning = info.get("reasoning", extra.get("reasoning"))
         levels = [v for option in extra.get("reasoning_options") or [] if isinstance(option, dict)
                   for v in option.get("values") or [] if v in EFFORTS]
-        out.append({"id": name, "context": info.get("context") or (extra.get("limit") or {}).get("context"),
+        out.append({"id": name, "name": info.get("name") or extra.get("name"), "context": info.get("context") or (extra.get("limit") or {}).get("context"),
                     "reasoning": reasoning, "levels": (levels or (["low", "medium", "high"] if reasoning else []))})
     return out
 
