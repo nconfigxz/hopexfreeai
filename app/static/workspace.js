@@ -16,6 +16,8 @@
     'New file': '<path d="M14 3H6v18h12V7zM12 11v6M9 14h6"/>',
     'New folder': '<path d="M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5"/>',
     'Download ZIP': '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
+    Rename: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
+    Delete: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   };
   const icon = (name, action) => {
     const button = el('button', { type: 'button', className: 'ws-icon', title: name, onclick: action });
@@ -33,12 +35,42 @@
   const fail = (error) => { status.textContent = error.message; };
   const run = (task) => () => Promise.resolve().then(task).catch(fail);
 
+  // Dialogs animate out before they close.
+  const shut = (dialog) => new Promise((done) => {
+    if (!dialog.open || dialog.classList.contains('is-closing')) return done();
+    dialog.classList.add('is-closing');
+    window.setTimeout(() => { dialog.classList.remove('is-closing'); dialog.close(); done(); }, 190);
+  });
+  const animated = (dialog) => {
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); shut(dialog); });
+    return dialog;
+  };
+  animated(sheet);
+  animated(viewer);
+
+  // Floating box: with a value it asks for text, without one it confirms.
+  const ask = (title, value, ok = 'OK') => new Promise((done) => {
+    const input = value === undefined ? null : el('input', { type: 'text', value, spellcheck: false, autocomplete: 'off' });
+    let result = null;
+    const box = animated(el('dialog', { className: 'ws-popup' }));
+    const form = el('form', { onsubmit: (event) => { event.preventDefault(); result = input ? input.value.trim() : true; shut(box); } },
+      el('b', { textContent: title }), ...(input ? [input] : []),
+      el('div', { className: 'ws-buttons' },
+        el('button', { type: 'button', className: 'button', textContent: 'Cancel', onclick: () => shut(box) }),
+        el('button', { type: 'submit', className: 'button button-solid', textContent: ok })));
+    box.append(form);
+    box.onclose = () => { box.remove(); done(result); };
+    document.body.append(box);
+    box.showModal();
+    input?.select();
+  });
+
   function tooLarge(name) {
-    const box = el('dialog', { className: 'ws-popup' },
+    const box = animated(el('dialog', { className: 'ws-popup' },
       el('b', { textContent: 'File too large' }),
       el('p', { textContent: `${name} is over the 50 MB limit.` }),
       el('small', { textContent: 'Upload it to a file host and send the link. Hope will download it.' }),
-      el('button', { type: 'button', className: 'button button-solid', textContent: 'OK', onclick: () => box.close() }));
+      el('button', { type: 'button', className: 'button button-solid', textContent: 'OK', onclick: () => shut(box) })));
     box.onclose = () => box.remove();
     document.body.append(box);
     box.showModal();
@@ -64,7 +96,14 @@
     files = (await (await api('/api/files')).json()).files;
     draw();
   }
+  let shown = new Set(); // rows already on screen do not animate again
+  const leave = (path) => new Promise((done) => {
+    for (const row of tree.children) if (row.dataset.path?.startsWith(path) && (path.endsWith('/') || row.dataset.path === path)) row.classList.add('is-leaving');
+    window.setTimeout(done, 180);
+  });
   function draw() {
+    const before = shown;
+    shown = new Set();
     tree.replaceChildren();
     if (!files.length) {
       tree.append(el('p', { className: 'ws-empty', textContent: document.querySelector('.chat-user') ? 'No files yet.' : 'Send a message to start the workspace.' }));
@@ -87,15 +126,26 @@
         const label = el('button', {
           type: 'button', className: 'ws-name',
           textContent: folder ? `${closed.has(path) ? '▸' : '▾'} ${key.slice(0, -1)}` : key,
-          onclick: run(() => {
+          onclick: run(async () => {
             if (!folder) return preview(node[key]);
-            closed.has(path) ? closed.delete(path) : closed.add(path);
+            if (closed.has(path)) closed.delete(path);
+            else {
+              closed.add(path);
+              for (const row of tree.children) if (row.dataset.path !== path && row.dataset.path?.startsWith(path)) row.classList.add('is-leaving');
+              await new Promise((done) => window.setTimeout(done, 180));
+            }
             return draw();
           }),
         });
-        const menu = el('button', { type: 'button', className: 'ws-icon', textContent: '⋯', onclick: run(() => actions(path, folder, inside)) });
-        menu.setAttribute('aria-label', `Actions for ${key}`);
-        const row = el('div', { className: 'ws-row' }, label, menu);
+        const tool = (name, task) => {
+          const button = icon(name, run(task));
+          button.setAttribute('aria-label', `${name} ${key}`);
+          return button;
+        };
+        const row = el('div', { className: before.has(path) ? 'ws-row' : 'ws-row is-new' }, label,
+          tool('Rename', () => rename(path, folder, inside)), tool('Delete', () => erase(path, inside)));
+        row.dataset.path = path;
+        shown.add(path);
         row.style.paddingLeft = `${depth * 16}px`;
         tree.append(row);
         if (folder && !closed.has(path)) walk(node[key], path, depth + 1);
@@ -103,27 +153,59 @@
     };
     walk(root, '', 0);
   }
-  async function actions(path, folder, inside) {
-    const choice = window.prompt(`${path}\nType a new name to rename, "download", or "delete".`, path.replace(/\/$/, ''));
-    if (!choice || choice === path.replace(/\/$/, '')) return;
-    if (choice === 'delete') await Promise.all(inside.map(remove));
-    else if (choice === 'download') {
-      if (folder) await zip(inside, `${path.slice(0, -1).split('/').pop()}.zip`);
-      else save(await blobOf(inside[0]), path.split('/').pop());
-    } else {
-      for (const file of inside) {
-        const name = folder ? `${choice}/${file.name.slice(path.length)}` : choice;
-        const blob = await blobOf(file);
-        await upload(name, blob, blob.type);
-        await remove(file);
-      }
+  async function rename(path, folder, inside) {
+    const old = path.replace(/\/$/, '');
+    const name = (await ask(folder ? 'Rename folder' : 'Rename file', old, 'Rename'))?.replace(/^\/+|\/+$/g, '');
+    if (!name || name === old) return;
+    if (files.some((f) => f.name === name || f.name.startsWith(`${name}/`))) throw new Error(`${name} already exists.`);
+    status.textContent = 'Renaming\u2026';
+    for (const file of inside) {
+      const blob = await blobOf(file);
+      await upload(folder ? `${name}/${file.name.slice(path.length)}` : name, blob, blob.type);
+      await remove(file);
     }
+    status.textContent = '';
+    await refresh();
+  }
+  async function erase(path, inside) {
+    if (!(await ask(`Delete ${path.replace(/\/$/, '')}?`, undefined, 'Delete'))) return;
+    await Promise.all(inside.map(remove));
+    await leave(path);
     await refresh();
   }
   function save(blob, name) {
     const link = el('a', { href: URL.createObjectURL(blob), download: name });
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+
+  // Small highlighter: comments, strings, numbers, keywords and markup tags.
+  const WORDS = 'abstract and as async await bool boolean break case catch char class const continue def default del do double elif else enum export extends false final finally float fn for from func function if implements import in interface int is lambda let long match mod new nil none not null or package pass private protected public pub raise return self static str string struct super switch this throw true try type typeof undefined use val var void while with yield None True False';
+  function colors(text, ext) {
+    const hash = ['py', 'sh', 'bash', 'rb', 'yml', 'yaml', 'toml', 'ini', 'env', 'conf', 'dockerfile', 'mk', 'r'].includes(ext);
+    const markup = ['html', 'htm', 'xml', 'svg', 'vue'].includes(ext);
+    const code = hash || markup || ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'json', 'css', 'scss', 'java', 'kt', 'c', 'h', 'cpp', 'hpp', 'cs', 'go', 'rs', 'php', 'swift', 'dart', 'sql', 'gradle', 'lua'].includes(ext);
+    const out = document.createDocumentFragment();
+    if (!code || text.length > 100000) { out.append(text); return out; }
+    const comment = hash ? '#[^\\n]*' : `<!--[\\s\\S]*?-->|/\\*[\\s\\S]*?\\*/${ext === 'css' ? '' : '|(?<![:\\\\])//[^\\n]*'}${ext === 'sql' || ext === 'lua' ? '|--[^\\n]*' : ''}`;
+    const pattern = new RegExp(`(${comment})|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|(\\b\\d[\\w.]*\\b)|(${markup ? '</?[A-Za-z][\\w-]*|/?>|' : ''}\\b(?:${WORDS.replaceAll(' ', '|')})\\b)|(\\b[A-Za-z_]\\w*(?=\\())`, 'g');
+    let at = 0;
+    for (const match of text.matchAll(pattern)) {
+      const kind = ['c', 's', 'n', 'k', 'f'][match.slice(1).findIndex((part) => part !== undefined)];
+      out.append(text.slice(at, match.index), el('span', { className: `hl-${kind}`, textContent: match[0] }));
+      at = match.index + match[0].length;
+    }
+    out.append(text.slice(at));
+    return out;
+  }
+  // The coloured copy sits exactly under a see-through textarea.
+  function codeBox(editor, ext) {
+    const shade = el('pre', { ariaHidden: 'true' });
+    const paint = () => { shade.replaceChildren(colors(editor.value, ext), '\n'); shade.scrollTop = editor.scrollTop; };
+    editor.addEventListener('input', paint);
+    editor.addEventListener('scroll', () => { shade.scrollTop = editor.scrollTop; });
+    paint();
+    return el('div', { className: 'ws-code' }, shade, editor);
   }
 
   async function preview(file) {
@@ -147,15 +229,18 @@
     else {
       const text = await blob.text();
       if (text.includes('\u0000')) body = el('p', { textContent: `${name} · ${file.size} bytes. No preview.` });
-      else body = editor = el('textarea', { value: text, spellcheck: false });
+      else {
+        editor = el('textarea', { value: text, spellcheck: false });
+        body = codeBox(editor, ext);
+      }
     }
     const button = (textContent, onclick) => el('button', { type: 'button', className: 'button', textContent, onclick });
-    const bar = el('div', { className: 'ws-bar' }, button('Back', () => viewer.close()), el('span', { textContent: name }), button('Download', () => save(blob, name)));
+    const bar = el('div', { className: 'ws-bar' }, button('Back', () => shut(viewer)), el('span', { textContent: name }), button('Download', () => save(blob, name)));
     if (editor) {
       bar.append(button('Save', run(async () => {
         await upload(file.name, new Blob([editor.value]), 'text/plain');
         await remove(file);
-        viewer.close();
+        await shut(viewer);
         await refresh();
       })));
     }
@@ -199,7 +284,7 @@
     await refresh();
   });
   const create = (folder) => run(async () => {
-    const name = window.prompt(folder ? 'Folder name' : 'File name')?.trim().replace(/^\/+|\/+$/g, '');
+    const name = (await ask(folder ? 'New folder' : 'New file', '', 'Create'))?.replace(/^\/+|\/+$/g, '');
     if (!name) return;
     await upload(folder ? `${name}/.keep` : name, new Blob([]), 'text/plain');
     await refresh();
@@ -208,8 +293,8 @@
     icon('Upload', () => picker.click()), icon('New file', create(false)), icon('New folder', create(true)),
     icon('Download ZIP', run(() => (files.length ? zip(files, 'workspace.zip') : fail(new Error('No files yet.')))))), status, tree, picker);
   // A click on the dialog itself (not its contents) is a tap on the backdrop.
-  sheet.onclick = (event) => { if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) sheet.close(); };
+  sheet.onclick = (event) => { if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) shut(sheet); };
   document.body.append(sheet, viewer);
-  byId('ws-open').addEventListener('click', run(async () => { status.textContent = ''; sheet.showModal(); await refresh(); }));
+  byId('ws-open').addEventListener('click', run(async () => { status.textContent = ''; shown = new Set(); sheet.showModal(); await refresh(); }));
   window.hopeFiles = { refresh: () => refresh().catch(fail), tooLarge, upload };
 })();
