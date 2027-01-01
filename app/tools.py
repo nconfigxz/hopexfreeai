@@ -44,6 +44,7 @@ TOOLS = [
     _tool("read_skill_file", "Read a supporting file inside an installed skill (script, reference, template or image). Call use_skill first.", name="Installed skill name", path="Supporting file path listed by use_skill"),
     _tool("list_skills", "List the skills installed in the user's browser Skills."),
     _tool("delete_skill", "Delete or uninstall an installed skill from the user's browser Skills. Use this when the user asks to remove, delete or uninstall a skill.", name="Exact installed skill name from the Skills list"),
+    _tool("new_convo", "Start a new conversation: clears the current chat history and resets the chat screen. Use this when the user asks for a new chat or conversation."),
     _tool("browser_click", "Click in the open page.", target="Visible text, or x,y pixel coordinates from a screenshot"),
     _tool("browser_scroll", "Scroll the open page to see more of it.", direction="up or down"),
     _tool("browser_press", "Press keyboard keys, for games and forms.", keys="Space separated, e.g. ArrowUp ArrowUp Enter"),

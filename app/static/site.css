@@ -690,14 +690,14 @@ button.back-link { border: 0; background: none; padding: 0; font: inherit; font-
 .heat b { display: block; margin: 0 6px 12px; font-size: 17px; color: var(--c); transition: color .3s; }
 .heat small { display: none; }
 .heat-track { position: relative; height: 40px; border: 1px solid #e2e2e2; border-radius: 11px; background: #f5f5f5; }
-.heat-track i { position: absolute; inset: 3px; border-radius: 8px; overflow: hidden; background-color: var(--c); clip-path: inset(0 calc((100% - 34px) * (1 - var(--part, 0))) 0 0 round 8px); transition: clip-path .4s cubic-bezier(.2,.8,.2,1), background-color .3s; }
+.heat-track i { position: absolute; inset: 2px; border-radius: 8px; overflow: hidden; background-color: var(--c); clip-path: inset(0 calc((100% - 34px) * (1 - var(--part, 0))) 0 0 round 8px); transition: clip-path .4s cubic-bezier(.2,.8,.2,1), background-color .3s; }
 .heat-track i::after { content: ""; position: absolute; inset: 0; opacity: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.45) 50%, transparent 65%) no-repeat; background-size: 45% 100%; }
 .heat:not([data-level=none]) .heat-track i::after { opacity: 1; animation: heat-sweep 2.2s ease-in-out infinite; }
 .heat[data-level=max] .heat-track i::after { animation-duration: .9s; animation-timing-function: linear; }
-.heat-track span { position: absolute; inset: 0 17px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+.heat-track span { position: absolute; inset: 0 16px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 .heat-track u { width: 6px; height: 6px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.14); }
-.heat-track em { position: absolute; top: 3px; left: calc(3px + (100% - 40px) * var(--part, 0)); width: 34px; height: 34px; box-sizing: border-box; border: 2px solid var(--c); border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); pointer-events: none; transition: left .4s cubic-bezier(.2,.8,.2,1), border-color .3s; }
-.heat-track input { position: absolute; inset: 3px; width: calc(100% - 6px); height: 34px; margin: 0; opacity: 0; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
+.heat-track em { position: absolute; top: 2px; left: calc(2px + (100% - 38px) * var(--part, 0)); width: 34px; height: 34px; box-sizing: border-box; border: 2px solid var(--c); border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); pointer-events: none; transition: left .4s cubic-bezier(.2,.8,.2,1), border-color .3s; }
+.heat-track input { position: absolute; inset: 2px; width: calc(100% - 4px); height: 34px; margin: 0; opacity: 0; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
 .heat-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; }
 .heat-track input::-moz-range-thumb { width: 34px; height: 34px; border: 0; }
 .heat[data-level=default] { --c: #0d9488; } .heat[data-level=low] { --c: #64748b; } .heat[data-level=mid] { --c: #4f46e5; } .heat[data-level=high] { --c: #ea580c; } .heat[data-level=max] { --c: #dc2626; }

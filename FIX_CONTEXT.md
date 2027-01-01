@@ -306,3 +306,16 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 ### Validation
 - `node --check app/static/skills.js app/static/local.js app/static/site.js`, `python3 -m py_compile app/main.py app/tools.py`, `git diff --check`: passed.
 - Headed Chromium against real `/test` scripts: no `[aria-label="Close"]` in skills sheet or installer; outside click dismissed sheet, installer, and detail; `hopeLocal.runTool('delete_skill', {name:'helper'})` returned success and removed the skill from IndexedDB; no page errors. Temp test artifacts cleaned.
+
+## Local step duration, new_convo tool, reasoning slider alignment, and test-tooling rule (2027-01-01)
+
+### Outcome
+- `app/static/site.js`: local tool steps wait at least 400ms before emitting done so quick skill/file actions show their running label (`Deleting skill`, `Use skill`, etc.). Added `new_convo` local tool that calls `startNewChat()`; `startNewChat()` increments `session` before aborting so the aborted send cannot rewrite the old chat history during reload.
+- `app/tools.py`, `app/main.py`, `app/static/local.js`: added `new_convo` schema, `LOCAL_TOOL_NAMES` entry, prompt mention, `Starting new chat`/`Started new chat` step titles, and local handler. Prompt also lists `delete_skill` from prior fix.
+- `app/static/site.css`: aligned `.heat-track i`, `.heat-track em`, `.heat-track input`, and `.heat-track span` to inset 2px/34px handle geometry so the moving square is centered and aligned with the bar at min/max.
+- `/storage/emulated/0/Badminton/AGENTS.md`: updated cleanup rule to keep reusable test tooling (`tmp/pw`, `tmp/npm-cache`, installed browsers/runtimes) and clean only task-specific scratch files/servers unless the user explicitly says to delete tooling.
+
+### Validation
+- `node --check app/static/site.js app/static/local.js`, `python3 -m py_compile app/main.py app/tools.py`, `git diff --check`: passed.
+- Headed Chromium against `/test` with mocked `/api/test` SSE: `new_convo` showed `Starting new chat` before reset, cleared chat history to empty, and showed the empty chat state; custom model slider handle matched bar left at min and right at max, with equal 34px height/centered mid; no page errors.
+- Kept `/storage/emulated/0/Badminton/tmp/pw` and `tmp/npm-cache`; removed only test scratch files/server.

@@ -65,6 +65,12 @@ This session moved `/test` Files and Skills to a local-first browser model, remo
 - Removed the X close buttons from the Skills sheet and installer; users dismiss them by tapping outside the panel (Escape still works). Detail dialog also closes on outside tap.
 - Added model-facing `delete_skill` local tool (schema, bridge routing, `Deleted skill` step title, local handler with delete/uninstall aliases) so the model can remove installed skills itself instead of telling the user to do it in browser Skills. Prompt now lists `delete_skill`.
 
+## Local step visibility, `new_convo`, and slider alignment
+
+- Local browser tool steps (skills, files) now hold their running state for at least ~400ms so actions like `Deleting skill` / `Use skill` are visible before changing to done.
+- Added `new_convo` model tool end to end: schema, local bridge routing, `Starting new chat` / `Started new chat` step titles, and local handler. It triggers the same reset as the New chat button, with a session guard so the aborted reply cannot save the old chat.
+- Fixed the reasoning slider handle alignment: fill bar, handle, slider thumb, and tick dots now share the same 34px height and 2px inset, so the moving square is centered on and aligned with the bar at both ends.
+
 ## Validation
 
 - `pytest` via temporary virtualenv: 80 tests passed excluding the untouched legacy `tests/test_workspace_store.py`. `tests/test_skills.py` and `tests/test_local_bridge.py`: 12 passed. Full suite: 81 passed, 3 pre-existing failures in `tests/test_workspace_store.py` (legacy Blob sweep/marker tests, unrelated to these changes).

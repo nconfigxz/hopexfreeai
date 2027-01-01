@@ -765,6 +765,7 @@
     read_skill_file: { running: 'Reading skill file', done: 'Read skill file' },
     list_skills: { running: 'Checking skills', done: 'Checked skills' },
     delete_skill: { running: 'Deleting skill', done: 'Deleted skill' },
+    new_convo: { running: 'Starting new chat', done: 'Started new chat' },
     install_skill: { running: 'Installing skill', done: 'Installed skill' },
     deep_search: { running: 'Researching', done: 'Researched in depth' },
     browser_open: { running: 'Opening page', done: 'Opened page' },
@@ -1065,6 +1066,7 @@
         let inserted = 0;
         for (const item of localCalls) {
           if (controller?.signal.aborted) throw new Error('stopped');
+          const startedAt = performance.now();
           const outcome = await window.hopeLocal.runTool(item.name, item.args || {}, item.payload);
           const detail = item.detail ?? item.step?.detail ?? '';
           let content = String(outcome.result ?? '');
@@ -1076,6 +1078,10 @@
               imageChars += outcome.image.length;
             }
           }
+          // Give quick local actions like Deleting skill / Use skill a visible running step.
+          const remaining = 400 - (performance.now() - startedAt);
+          if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
+          if (controller?.signal.aborted) throw new Error('stopped');
           onStep?.({
             id: item.step_id || item.step?.id,
             name: item.name,
@@ -1083,6 +1089,10 @@
             output: content.slice(0, 4000),
             status: outcome.ok ? 'done' : 'failed',
           });
+          if (outcome.ok && item.name === 'new_convo') {
+            startNewChat();
+            return;
+          }
           const message = { role: 'tool', tool_call_id: item.id, content };
           const at = Math.max(0, Math.min(base.length, Number.isInteger(item.insert_at) ? item.insert_at + inserted : base.length));
           base.splice(at, 0, message);
@@ -1370,12 +1380,14 @@
     }
   }
 
-  byId('new-chat').addEventListener('click', () => {
+  function startNewChat() {
+    session += 1; // ignore any pending aborted send so it cannot save the old chat
     controller?.abort();
     history = [];
     try { localStorage.removeItem(CHAT_KEY); } catch { /* storage blocked */ }
     location.reload();
-  });
+  }
+  byId('new-chat').addEventListener('click', startNewChat);
   window.hopeContext = (limit) => { contextLimit = limit || 1048576; updateContext(); };
   window.addEventListener('pageshow', (e) => { if (e.persisted) restoreChat(); });
   window.setTimeout(restoreChat, 0); // after the other scripts have attached

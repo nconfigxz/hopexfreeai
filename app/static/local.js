@@ -464,6 +464,9 @@
         const text = await extractOnServer(file.blob, file.name, mode, member, archive);
         return { ok: true, result: clip(text) };
       }
+      if (name === 'new_convo') {
+        return { ok: true, result: 'Started a new conversation. The chat will reset now.' };
+      }
       if (name === 'delete_skill' || name === 'uninstall_skill' || name === 'remove_skill') {
         const wanted = String(args.name || '').trim();
         if (!wanted) throw new Error('name is required. Call list_skills to see installed skill names.');
