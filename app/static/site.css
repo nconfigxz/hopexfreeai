@@ -681,3 +681,24 @@ button.back-link { border: 0; background: none; padding: 0; font: inherit; font-
 @keyframes cm-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .cm-models button { transition: background .2s; }
 .cm-models .still button { animation: none; }
+
+.effort-panel > button { display: none; }
+.effort-panel { min-width: 240px; }
+.heat { width: 100%; box-sizing: border-box; padding: 10px 12px; --c: #b9b9b9; }
+.heat b { display: block; font-size: 13px; margin-bottom: 8px; transition: color .3s; }
+.heat small { display: block; margin-top: 6px; font-size: 11px; color: #999; }
+.heat-track { position: relative; height: 26px; border-radius: 13px; background: #efefef; }
+.heat-track i { position: absolute; inset: 0 auto 0 0; width: calc(26px + (100% - 26px) * var(--part, 0)); border-radius: 13px; background: var(--c); transition: width .45s cubic-bezier(.2,.8,.2,1), background-color .3s; }
+.heat-track span { position: absolute; inset: 0 11px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+.heat-track u { width: 4px; height: 4px; border-radius: 50%; background: rgba(0,0,0,.18); }
+.heat-track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none; }
+.heat-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 1px solid #ddd; box-shadow: 0 1px 5px rgba(0,0,0,.25); }
+.heat-track input::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 1px solid #ddd; }
+.heat[data-level=low] { --c: #7cb6f2; } .heat[data-level=mid] { --c: #35b56a; } .heat[data-level=high] { --c: #f29b27; }
+.heat[data-level=max] { --c: #e5383b; } .heat[data-level=max] b { color: #e5383b; }
+.heat[data-level=max] .heat-track { animation: heat-glow 1.1s ease-in-out infinite, heat-shake .35s linear infinite; }
+.heat[data-level=max] .heat-track i { background: linear-gradient(90deg, #f29b27, #e5383b, #ffcf33, #e5383b, #f29b27) 0 0 / 200% 100%; animation: heat-flow 1s linear infinite; }
+@keyframes heat-flow { to { background-position: -200% 0; } }
+@keyframes heat-glow { 0%, 100% { box-shadow: 0 0 4px rgba(229,56,59,.35); } 50% { box-shadow: 0 0 16px rgba(255,110,30,.8); } }
+@keyframes heat-shake { 25% { transform: translateX(-.7px); } 75% { transform: translateX(.7px); } }
+@media (prefers-reduced-motion: reduce) { .heat .heat-track, .heat .heat-track i { animation: none !important; transition: none; } }
