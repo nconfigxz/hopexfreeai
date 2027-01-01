@@ -41,7 +41,6 @@
     current = index;
     const [id, name, base] = P[index];
     title.textContent = name;
-    title.classList.remove('cm-in'); void title.offsetWidth; title.classList.add('cm-in');
     url.value = data.saved[id]?.url || base;
     key.value = data.saved[id]?.key || '';
     note.textContent = '';
@@ -54,8 +53,11 @@
     const gaps = [...wheel.children].map((b) => { const r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - middle); });
     const best = gaps.indexOf(Math.min(...gaps));
     [...wheel.children].forEach((b, i) => { b.className = i === best ? 'on' : Math.abs(i - best) === 1 ? 'near' : ''; });
-    show(best);
+    title.textContent = P[best][1];
+    clearTimeout(settle);
+    if (current < 0) show(best); else settle = setTimeout(() => show(best), 140);
   };
+  let settle = 0;
   const go = (index, smooth = true) => wheel.children[index].scrollIntoView({ behavior: smooth ? 'smooth' : 'instant', inline: 'center', block: 'nearest' });
   P.forEach(([id, name], i) => {
     const button = el('button', { type: 'button', onclick: () => go(i) }, logo(id));
@@ -110,7 +112,7 @@
   const choose = (id, model) => {
     data.active = model ? { provider: id, model: model.id, context: model.context, levels: model.levels, reasoning: !!model.reasoning } : null;
     keep(); apply(true); saved();
-    draw(P[current][0]);
+    for (const row of list.querySelectorAll('[data-model]')) row.classList.toggle('on', row.dataset.model === (model ? model.id : ''));
   };
   const WORDS = { gpt: 'GPT', glm: 'GLM', ai: 'AI', vl: 'VL', it: 'IT', deepseek: 'DeepSeek', openai: 'OpenAI', minimax: 'MiniMax' };
   // Used when neither the provider nor the catalog gives a name: claude-opus-4.8 -> Claude Opus 4.8
@@ -129,25 +131,31 @@
           const size = m.hope ? '' : !m.context ? '?' : m.context >= 1e6 ? `${+(m.context / 1e6).toFixed(1)}M` : `${Math.round(m.context / 1000)}K`;
           const row = el('button', { type: 'button', className: on ? 'on' : '', onclick: () => choose(id, m.hope ? null : m) },
             el('span', { textContent: m.hope ? m.id : nameOf(m), title: m.id }), el('small', { textContent: size }));
+          row.dataset.model = m.hope ? '' : m.id;
           row.style.animationDelay = `${Math.min(i, 10) * 30}ms`;
           return row;
         }));
     };
-    search.oninput = fill;
+    // Rows animate in once; filtering while typing should not blink.
+    search.oninput = () => { rows.className = 'still'; fill(); };
     list.replaceChildren(search, rows);
     fill();
   }
   function saved() {
     forget.hidden = !data.saved[P[current]?.[0]];
-    side.replaceChildren(...P.filter(([id]) => data.saved[id]).map(([id, name]) => {
-      // The tint marks the provider on screen; the dot marks the one in use.
-      const card = el('button', { type: 'button', className: [P[current]?.[0] === id && 'on', data.active?.provider === id && 'used'].filter(Boolean).join(' ') }, logo(id), el('b', { textContent: name }));
-      card.setAttribute('aria-label', `Saved ${name}`);
-      card.onclick = () => go(P.findIndex((p) => p[0] === id));
+    const cards = P.filter(([id]) => data.saved[id]).map(([id, name]) => {
+      let card = [...side.children].find((c) => c.dataset.id === id);
+      if (!card) {
+        card = el('button', { type: 'button' }, logo(id), el('b', { textContent: name }));
+        card.dataset.id = id;
+        card.setAttribute('aria-label', `Saved ${name}`);
+        card.onclick = () => go(P.findIndex((p) => p[0] === id));
+      }
+      card.className = [P[current]?.[0] === id && 'on', data.active?.provider === id && 'used'].filter(Boolean).join(' ');
       return card;
-    }));
+    });
+    if (cards.length !== side.children.length || cards.some((c, i) => side.children[i] !== c)) side.replaceChildren(...cards);
   }
-
   forget.addEventListener('click', () => {
     const [id] = P[current];
     delete data.saved[id];

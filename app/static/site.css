@@ -679,3 +679,5 @@ button.back-link { border: 0; background: none; padding: 0; font: inherit; font-
 .cm-panel button.cm-forget[hidden] { display: none; }
 .cm-skeleton i { display: block; height: 34px; margin-bottom: 8px; border-radius: 8px; background: linear-gradient(90deg, #f1f1f1 25%, #e4e4e4 37%, #f1f1f1 63%) 0 0 / 400% 100%; animation: cm-shine 1.2s ease infinite; }
 @keyframes cm-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.cm-models button { transition: background .2s; }
+.cm-models .still button { animation: none; }
