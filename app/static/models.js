@@ -81,43 +81,62 @@
 
   // Reasoning menu and context bar follow the chosen model.
   const menu = byId('effort-panel');
+  const effortSelect = byId('effort');
+  const effortLabel = byId('effort-label');
   const builtIn = menu.innerHTML;
+  const EFFORT_STORE = 'hope-effort';
+  let efforts = {};
+  try { efforts = JSON.parse(localStorage.getItem(EFFORT_STORE)) || {}; } catch { /* storage blocked */ }
+  const keepEfforts = () => { try { localStorage.setItem(EFFORT_STORE, JSON.stringify(efforts)); } catch { /* storage blocked */ } };
+  const effortKey = (active = data.active) => active ? `${active.provider}:${active.model}` : 'hope';
   const LABELS = { default: 'Default', off: 'Off', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'xHigh', max: 'Max' };
   const pickEffort = (value) => {
-    const select = byId('effort');
-    select.value = value;
-    byId('effort-label').textContent = `Reasoning: ${LABELS[value] || value}`;
+    effortSelect.value = value;
+    effortLabel.textContent = `Reasoning: ${LABELS[value] || value}`;
     menu.querySelectorAll('button').forEach((option) => option.setAttribute('aria-pressed', String(option.value === value)));
   };
-  function apply(changed) {
+  function apply(changed, preset) {
     const active = data.active;
     window.hopeContext?.(active ? active.context || 128000 : 0);
     if (!changed) return;
+    let levels;
     if (!active) {
       menu.innerHTML = builtIn;
-      const first = menu.querySelector('[aria-pressed="true"]') || menu.querySelector('button');
-      first?.click();
-      return;
+      levels = [...menu.querySelectorAll('button')].map((option) => option.value);
+    } else {
+      const template = document.createElement('div');
+      template.innerHTML = builtIn;
+      const sample = template.querySelector('button');
+      levels = ['off', 'default', ...(active.levels || [])].filter((value, index, all) => value && all.indexOf(value) === index);
+      menu.replaceChildren(...levels.map((value) => {
+        const option = sample.cloneNode(true);
+        option.value = value;
+        option.textContent = LABELS[value] || value;
+        option.setAttribute('aria-pressed', String(value === 'off'));
+        return option;
+      }));
+      const select = byId('effort');
+      if (select.options) for (const value of levels) if (![...select.options].some((o) => o.value === value)) select.add(new Option(LABELS[value], value));
     }
-    const template = document.createElement('div');
-    template.innerHTML = builtIn;
-    const sample = template.querySelector('button');
-    const levels = ['off', 'default', ...(active.levels || [])].filter((value, index, all) => value && all.indexOf(value) === index);
-    menu.replaceChildren(...levels.map((value) => {
-      const option = sample.cloneNode(true);
-      option.value = value;
-      option.textContent = LABELS[value] || value;
-      option.setAttribute('aria-pressed', String(value === 'off'));
-      return option;
-    }));
-    const select = byId('effort');
-    if (select.options) for (const value of levels) if (![...select.options].some((o) => o.value === value)) select.add(new Option(LABELS[value], value));
-    pickEffort('off');
+    const key = effortKey(active);
+    let value = preset !== undefined ? preset : efforts[key];
+    if (!levels.includes(value)) value = levels.includes('default') ? 'default' : levels[0];
+    if (levels.includes(value)) pickEffort(value);
+    if (preset !== undefined) { efforts[key] = value; keepEfforts(); }
   }
+  const rememberEffort = () => {
+    const value = effortSelect.value;
+    const levels = [...menu.querySelectorAll('button')].map((option) => option.value);
+    if (!levels.includes(value)) return;
+    efforts[effortKey()] = value;
+    keepEfforts();
+  };
+  menu.addEventListener('click', rememberEffort);
+  menu.addEventListener('input', (event) => { if (event.target?.matches?.('input[type="range"]')) rememberEffort(); });
 
   const choose = (id, model) => {
     data.active = model ? { provider: id, model: model.id, context: model.context, levels: model.levels, reasoning: !!model.reasoning } : null;
-    keep(); apply(true); saved();
+    keep(); apply(true, 'default'); saved();
     for (const row of list.querySelectorAll('[data-model]')) row.classList.toggle('on', row.dataset.model === (model ? model.id : ''));
   };
   const WORDS = { gpt: 'GPT', glm: 'GLM', ai: 'AI', vl: 'VL', it: 'IT', deepseek: 'DeepSeek', openai: 'OpenAI', minimax: 'MiniMax' };
@@ -225,5 +244,5 @@
       return s ? { provider: a.provider, base_url: s.url, api_key: s.key, model: a.model, reasoning: a.reasoning } : null;
     },
   };
-  window.setTimeout(() => { if (data.active) apply(true); }, 0);
+  window.setTimeout(() => { apply(true); }, 0);
 })();

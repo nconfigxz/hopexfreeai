@@ -285,3 +285,14 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 - `python3 -m py_compile app/main.py app/sandbox.py app/coding_tools.py`, `node --check app/static/site.js`, and `git diff --check`: passed.
 - Temporary venv: `tests/test_local_bridge.py tests/test_skills.py` 13 passed; suite excluding legacy `tests/test_workspace_store.py` 81 passed. The new regression test verifies `terminal`/`run_code`/`git_clone` schemas are sent, `linux` boot step and `terminal` step are emitted, sandbox allow/tool run with `store=None`, and the final reply streams.
 - Temporary venv removed after validation.
+
+## Reasoning selection survives refresh/New chat and defaults on model switch (2027-01-01)
+
+### Outcome
+- `app/static/models.js` now stores reasoning choices in localStorage under `hope-effort`, keyed by `hope` for the built-in model or `provider:model` for custom models. Valid saved levels (including Max) are restored on page load, refresh, and New chat.
+- Slider/menu changes are remembered via delegated `click` and `input` listeners on `#effort-panel`.
+- Switching models calls `apply(true, 'default')`, selecting Default when available instead of Off (falls back to the model's first option, e.g. Off for the built-in Hope model). No saved level overrides a model switch.
+
+### Validation
+- `node --check app/static/models.js app/static/site.js` and `git diff --check`: passed.
+- Headed Chromium test against the real `/test` page/scripts at 390x844: built-in High persisted across reload; custom model with levels low/medium/high/max selected Max through the slider, stored `nvidia:m1: max`, kept Max across reload and New chat; switching to another model selected Default and stored `nvidia:m2: default`; no page errors. Temp Playwright/browser artifacts cleaned.
