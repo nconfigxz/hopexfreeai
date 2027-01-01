@@ -1,0 +1,20 @@
+name: qcard-patch
+on:
+  push:
+    branches: [main]
+    paths: [.github/qcard_patch.py]
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/qcard_patch.py
+      - run: node --check app/static/site.js && python3 -m py_compile app/main.py app/tools.py
+      - run: |
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git add app/main.py app/tools.py app/static/site.js
+          git commit -m "Question card: no limits, Answered/Skipped states"
+          git push
