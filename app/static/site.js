@@ -464,9 +464,15 @@
     if (history.length) return;
     try { history = JSON.parse(localStorage.getItem(CHAT_KEY)) || []; } catch { history = []; }
     if (!history.length) return;
-    for (const { role, content } of history) {
+    for (const { role, content, steps } of history) {
       const node = addNode(role === 'user' ? 'chat-user' : 'chat-reply', role === 'user' ? content : '');
-      if (role !== 'user') render(node, content);
+      if (role === 'user') continue;
+      render(node, content);
+      if (!steps?.length) continue;
+      const work = createWork(node);
+      steps.forEach((step) => work.step(step));
+      work.finish('done');
+      node.previousSibling.querySelector('.work-toggle span').textContent = 'Worked';
     }
     updateContext();
   }
@@ -728,6 +734,7 @@
     browser_resize: { running: 'Resizing the screen', done: 'Resized the screen' },
     browser_run: { running: 'Using the browser', done: 'Used the browser' },
     playwright_script: { running: 'Running Playwright', done: 'Ran Playwright' },
+    browser_zoom: { running: 'Zooming', done: 'Zoomed' },
     wait_job: { running: 'Waiting for a job', done: 'Waited for a job' },
     stop_job: { running: 'Stopping a job', done: 'Stopped a job' },
     run_tests: { running: 'Running tests', done: 'Ran tests' },
@@ -1062,6 +1069,7 @@
       }
     });
     let trace = null;
+    const steps = new Map(); // kept with the reply so they survive a reload
     try {
       await request(messages, effort, (text) => {
         // Type it live in the reply; a following step moves it into the work list.
@@ -1082,6 +1090,7 @@
           replyNode.replaceChildren();
         }
         work.step(step);
+        steps.set(step.id, { ...steps.get(step.id), ...step, ...(step.output && { output: step.output.slice(-1000) }) });
         if (step.status === 'done') window.hopeFiles?.refresh();
       }, (value) => { trace = value; });
       finalizing = true;
@@ -1095,7 +1104,8 @@
       if (current !== session) return;
       // Keep tool records for the last few replies only, so requests stay small.
       history = [...messages.map((item, i) => (item.trace && i < messages.length - 8 ? { role: item.role, content: item.content } : item)),
-        { role: 'assistant', content: full(answer), ...(trace && { trace }) }];
+        { role: 'assistant', content: full(answer), ...(trace && { trace }),
+          ...(steps.size && { steps: [...steps.values()].filter((s) => !['thinking', 'reading', 'writing'].includes(s.name)).slice(-60) }) }];
       updateContext();
       // The server also caps a request at 200 messages.
       if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) {
