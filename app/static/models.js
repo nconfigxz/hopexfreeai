@@ -87,6 +87,7 @@
     const select = byId('effort');
     select.value = value;
     byId('effort-label').textContent = `Reasoning: ${LABELS[value] || value}`;
+    menu.querySelectorAll('button').forEach((option) => option.setAttribute('aria-pressed', String(option.value === value)));
   };
   function apply(changed) {
     const active = data.active;
@@ -101,17 +102,17 @@
     const template = document.createElement('div');
     template.innerHTML = builtIn;
     const sample = template.querySelector('button');
-    const levels = ['default', ...(active.levels || [])];
+    const levels = ['off', 'default', ...(active.levels || [])].filter((value, index, all) => value && all.indexOf(value) === index);
     menu.replaceChildren(...levels.map((value) => {
       const option = sample.cloneNode(true);
       option.value = value;
       option.textContent = LABELS[value] || value;
-      option.setAttribute('aria-pressed', String(value === 'default'));
+      option.setAttribute('aria-pressed', String(value === 'off'));
       return option;
     }));
     const select = byId('effort');
     if (select.options) for (const value of levels) if (![...select.options].some((o) => o.value === value)) select.add(new Option(LABELS[value], value));
-    pickEffort('default');
+    pickEffort('off');
   }
 
   const choose = (id, model) => {

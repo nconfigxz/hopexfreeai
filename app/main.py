@@ -468,9 +468,12 @@ def create_app(
         if not isinstance(messages, list) or not messages or not all(valid(item) for item in messages):
             raise PublicAPIError(400, "Invalid chat messages.", "invalid_request_error", "invalid_message")
         custom = await custom_models.check(body["custom"]) if body.get("custom") else None
-        if custom and effort == "default":
-            effort = "medium"
-            custom["reasoning"] = False
+        if custom:
+            if effort == "off":
+                custom["reasoning"] = False
+            elif effort == "default":
+                effort = "medium"
+                custom["reasoning"] = False
         if effort not in {"off", "low", "medium", "high", "xhigh", "max"}:
             raise PublicAPIError(400, "Invalid reasoning level.", "invalid_request_error", "invalid_reasoning_effort")
         await config_manager.refresh_if_changed()

@@ -26,12 +26,24 @@
     range.disabled = last < 1;
     ticks.append(...options.map(() => document.createElement('u')));
     box.querySelector('small').textContent = last < 1 ? 'This model has one level' : `${options[0].textContent} to ${options[last].textContent}`;
+    const levels = options.filter((option) => option.value !== 'off' && option.value !== 'default');
     const paint = () => {
       const index = Number(range.value);
+      const option = options[index];
       const part = last < 1 ? 0 : index / last;
-      box.dataset.level = last > 0 && index === last ? 'max' : index === 0 ? 'none' : part <= 0.34 ? 'low' : part <= 0.67 ? 'mid' : 'high';
+      let level = 'none';
+      if (option.value === 'default') {
+        level = 'default';
+      } else if (option.value !== 'off') {
+        // Keep the existing heat colors for reasoning levels; Default just adds a stop before them.
+        const stop = levels.indexOf(option) + 1;
+        const span = levels.length;
+        const ratio = span ? stop / span : 0;
+        level = span > 0 && stop === span ? 'max' : ratio <= 0.34 ? 'low' : ratio <= 0.67 ? 'mid' : 'high';
+      }
+      box.dataset.level = level;
       box.style.setProperty('--part', part);
-      name.textContent = options[index].textContent;
+      name.textContent = option.textContent;
     };
     range.addEventListener('input', () => {
       const option = options[Number(range.value)];
@@ -42,7 +54,7 @@
     });
     panel.append(box);
     // Dots drift right; the speed eases toward the level's so they never jump.
-    const speeds = { none: 0, low: 0.06, mid: 0.12, high: 0.22, max: 0.5 };
+    const speeds = { none: 0, default: 0.08, low: 0.06, mid: 0.12, high: 0.22, max: 0.5 };
     const dots = matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : [...fill.children];
     let speed = 0;
     let before = performance.now();

@@ -184,3 +184,31 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 ### Open notes
 - Older chats already saved by the previous script may have lost steps/traces before this fix; those missing fields cannot be reconstructed from the browser copy.
 - Playwright test script and screenshot live in `/storage/emulated/0/Badminton/tmp/` and are cleaned after verification.
+
+## Reasoning selector: Off option for provider/custom models (2027-01-01)
+
+### Outcome
+- Provider models and custom models now show the same `Off` option as the Hope default model, in addition to `Default` and any reasoning levels the model exposes. Even a model with no reasoning levels shows `Off` and `Default`.
+- Selecting or reloading any active provider/custom model now defaults the reasoning selector to `Off` instead of resetting to `Default`. Choosing a different model resets it to `Off`; returning to the Hope default model keeps its existing Off/Low/High selector with Off selected.
+- With `Off` selected for a provider/custom model, the client sends `effort: "off"`; the server clears the custom model's reasoning flag and the custom provider request contains no `reasoning` or `reasoning_effort` parameters. No synthetic thinking/reading steps are emitted for Off, and any reasoning deltas are ignored because `thinking_id` is not opened. Client-side Off filtering remains as a second guard.
+- Slider states: `Off` uses the existing neutral `none` state (no colored fill, sweep, or drifting dots). `Default` has its own teal state (`#0d9488`). Existing colors for reasoning levels (`low` #64748b, `mid` #4f46e5, `high` #ea580c, `max` #dc2626) are preserved by mapping levels independently of the two leading special stops.
+- Final answers still come only from the streamed model response.
+
+### Files and landmarks
+- `app/static/models.js:86-114`: `pickEffort` updates the label and pressed option; active model levels are built as `['off', 'default', ...active.levels]` with deduplication; `pickEffort('off')` on active model apply/switch. The active model stores capability `reasoning` unchanged; Off enforcement is server-side and based on the sent effort.
+- `app/static/effort.js:29-46`: `paint()` maps option values to slider states: Off -> `none`, Default -> `default`, levels -> existing heat tiers using the same stop/span ratios as before. `effort.js:57`: added `default` speed for drifting dots.
+- `app/static/site.css:703`: added `.heat[data-level=default] { --c: #0d9488; }`; existing `low`/`mid`/`high`/`max` colors and the `none` no-color rules are unchanged.
+- `app/main.py:470-478`: for custom models, `off` clears `custom["reasoning"]`; `default` keeps the existing mapping to `medium` with reasoning disabled. `/api/test` already skips synthetic thinking/reading phases when `effort == "off"` and ignores `reasoning_content` deltas because `thinking_id` is None.
+- `app/custom_models.py:144-151`: existing stream condition only sends reasoning parameters when `effort in EFFORTS` (low..max), so Off sends no reasoning fields.
+
+### Validation evidence
+- `node --check app/static/models.js app/static/effort.js app/static/site.js`, `python3 -m py_compile app/main.py app/custom_models.py`, `git diff --check`: passed.
+- Deterministic Chromium 161 CDP browser run (headed under Xvfb, 420x900) against the real `/test` HTML/CSS/JS with stubbed `/api/test`:
+  - Provider model with levels low/medium/high starts at `Reasoning: Off`; buttons are `off, default, low, medium, high`; only Off is pressed.
+  - Slider transitions: Off `data-level=none` (`--c` #a3a3a3) with 0 dots; Default `data-level=default` (`--c` #0d9488) with 22 dots; Low `low` #64748b; Medium `mid` #4f46e5; High `max` #dc2626. Reviewed screenshot `tmp/effort_default.png` showing teal Default title/handle/fill.
+  - Switching from High on the reasoning model to a plain model resets to Off and shows `off, default`; switching back resets to Off and restores 5 options; switching to Hope default restores `off, low, high` with existing colors.
+  - After selecting Off on the provider model, submitting `ping` sent `effort: "off"` with the custom provider payload; the reply rendered `Reply from model` with no `.work` trace even when the stub injected a thinking step; reload kept default Off.
+- Deterministic Python check with stubbed httpx verified `custom_models.stream(..., "off")` sends bodies without `reasoning` or `reasoning_effort` for OpenAI-compatible and OpenRouter bases, while `high`/`medium` still send the expected reasoning fields.
+
+### Open notes
+- No live upstream provider call was made; the browser test stubs `/api/test` and the Python stream check stubs httpx. Full pytest remains unavailable in this environment because app dependencies are not installed.
