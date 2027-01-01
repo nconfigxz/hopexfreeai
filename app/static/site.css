@@ -614,3 +614,34 @@ button.back-link { border: 0; background: none; padding: 0; font: inherit; font-
 @keyframes ws-fade { from { opacity: 0; } }
 @keyframes ws-unfade { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ws-sheet, .ws-viewer, .ws-popup, .ws-row, .ws-empty { animation-duration: 1ms !important; } }
+
+.cm-panel { position: fixed; inset: auto 0 0; width: 100%; max-width: 640px; height: 86dvh; max-height: 86dvh; margin: 0 auto; padding: 16px 14px; border: 0; border-radius: 20px 20px 0 0; background: #fff; color: #111; overflow: hidden; }
+.cm-panel[open] { display: flex; flex-direction: column; animation: ws-up .3s cubic-bezier(.2,.8,.2,1); }
+.cm-panel.is-closing { animation: ws-down .2s ease-in forwards; }
+.cm-panel::backdrop { background: rgba(0,0,0,.35); animation: ws-fade .3s; }
+.cm-panel.is-closing::backdrop { animation: ws-unfade .2s forwards; }
+.cm-panel button { font: inherit; color: inherit; cursor: pointer; }
+.cm-wheel { display: flex; flex: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 8px calc(50% - 42px); }
+.cm-wheel::-webkit-scrollbar { display: none; }
+.cm-wheel button { flex: none; width: 84px; padding: 0; border: 0; background: none; scroll-snap-align: center; opacity: .28; transform: scale(.7); transition: .28s; }
+.cm-wheel button.on { opacity: 1; transform: scale(1.08); } .cm-wheel button.near { opacity: .5; transform: scale(.82); }
+.cm-wheel img { width: 60px; height: 60px; filter: drop-shadow(0 2px 7px rgba(0,0,0,.13)); }
+.cm-name { text-align: center; margin: 2px 0 12px; } .cm-in { animation: ws-pop .25s; }
+.cm-cols { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 12px; flex: 1; min-height: 0; }
+.cm-left { display: flex; flex-direction: column; min-height: 0; }
+.cm-panel form { display: flex; flex-direction: column; flex: none; }
+.cm-panel label { font-size: 11px; color: #777; margin-bottom: 4px; }
+.cm-panel input { width: 100%; box-sizing: border-box; flex: none; margin-bottom: 10px; padding: 10px; border: 1px solid #ddd; border-radius: 9px; font: inherit; outline: none; transition: border-color .2s; }
+.cm-panel input:focus { border-color: #111; }
+.cm-note { color: #a33; margin: 6px 0; overflow-wrap: anywhere; } .cm-note:empty { display: none; }
+.cm-models { overflow: auto; min-height: 0; margin-top: 12px; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-gutter: stable; }
+.cm-models button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 8px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 13px; overflow-wrap: anywhere; animation: ws-pop .3s both; }
+.cm-models button.on { background: #f1f1f1; font-weight: 600; } .cm-models small { color: #888; }
+.cm-panel aside { overflow: auto; border-left: 1px solid #eee; padding-left: 8px; text-align: center; font-size: 11px; color: #666; }
+.cm-panel aside button { position: relative; display: block; width: 100%; margin-top: 6px; padding: 8px 2px; border: 1.5px solid transparent; border-radius: 12px; background: none; animation: ws-pop .3s; transition: border-color .2s; }
+.cm-panel aside button.on { border-color: #111; } .cm-panel aside button.is-leaving { animation: ws-unpop .2s forwards; }
+.cm-panel aside img { display: block; width: 38px; height: 38px; margin: 0 auto 4px; } .cm-panel aside b { display: block; font-weight: 500; }
+.cm-panel aside i { position: absolute; top: 0; right: 2px; padding: 3px; font-style: normal; font-size: 15px; color: #999; }
+.cm-spin { width: 22px; height: 22px; margin: 20px auto; border: 2px solid #ddd; border-top-color: #111; border-radius: 50%; animation: cm-r .7s linear infinite; }
+@keyframes cm-r { to { transform: rotate(360deg); } }
+.topbar-actions { gap: 12px; white-space: nowrap; }

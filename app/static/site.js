@@ -338,7 +338,7 @@
   const maxVideoBytes = 3000000;
   const maxFiles = 10;
   const maxAttachedChars = 4100000; // all attachments share one request
-  const contextLimit = 1048576; // estimated tokens per web chat
+  let contextLimit = 1048576; // estimated tokens per web chat; a custom model changes it
   const maxOutput = 131072; // model maximum output tokens per reply
   let history = []; // also kept in this browser, so a reload keeps the chat
   const CHAT_KEY = 'hope-chat';
@@ -874,7 +874,7 @@
     const response = await fetch('/api/test', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(window.hopeWorkspace?.headers?.() || {}) },
-      body: JSON.stringify({ messages, effort, resume, page }),
+      body: JSON.stringify({ messages, effort, resume, page, custom: window.hopeModel?.custom() || undefined }),
       credentials: 'same-origin',
       signal: controller?.signal,
     });
@@ -1120,7 +1120,7 @@
         record(full(answer))];
       updateContext();
       // The server also caps a request at 200 messages.
-      if (estimate(history) >= contextLimit - maxOutput * 2 || history.length >= 190) {
+      if (estimate(history) >= contextLimit - Math.min(maxOutput * 2, contextLimit / 4) || history.length >= 190) {
         compacted = await compact();
         if (signal.aborted) throw new Error('stopped');
         if (compacted) await followUpAfterCompaction(current);
@@ -1175,6 +1175,7 @@
     try { localStorage.removeItem(CHAT_KEY); } catch { /* storage blocked */ }
     location.reload();
   });
+  window.hopeContext = (limit) => { contextLimit = limit || 1048576; updateContext(); };
   window.addEventListener('pageshow', (e) => { if (e.persisted) restoreChat(); });
   window.setTimeout(restoreChat, 0); // after the other scripts have attached
 

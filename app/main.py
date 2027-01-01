@@ -44,6 +44,7 @@ from .file_store import FileStore
 from .file_tools import attached_file_ids, read_attachment
 from . import sandbox
 from .tools import TOOLS, run_tool, top_urls
+from . import custom_models
 from .coding_tools import CODING_NAMES, CODING_TOOLS, wants_coding
 from .upstream import UpstreamClient
 
@@ -422,6 +423,13 @@ def create_app(
 
     warming: set = set()
 
+    @application.post("/api/providers/models", include_in_schema=False)
+    async def provider_models(request: Request):
+        body = await read_json(request)
+        require_same_origin(request)
+        custom = await custom_models.check(body)
+        return JSONResponse({"models": await custom_models.list_models(custom)}, headers={"Cache-Control": "no-store"})
+
     @application.post("/api/test", include_in_schema=False)
     async def test_message(request: Request):
         body = await read_json(request)
@@ -450,6 +458,10 @@ def create_app(
 
         if not isinstance(messages, list) or not messages or not all(valid(item) for item in messages):
             raise PublicAPIError(400, "Invalid chat messages.", "invalid_request_error", "invalid_message")
+        custom = await custom_models.check(body["custom"]) if body.get("custom") else None
+        if custom and effort == "default":
+            effort = "medium"
+            custom["reasoning"] = False
         if effort not in {"off", "low", "medium", "high", "xhigh", "max"}:
             raise PublicAPIError(400, "Invalid reasoning level.", "invalid_request_error", "invalid_reasoning_effort")
         await config_manager.refresh_if_changed()
@@ -551,6 +563,12 @@ def create_app(
             # screenshots and carry on from page text. Attached files stay as sent.
             def ask():
                 return router.stream(config, build(), request.state.request_id, "site-test", None)
+
+            if custom:
+                tools = TOOLS + (CODING_TOOLS if app_settings.vercel_runtime and wants_coding(conversation) else [])
+                async for item in custom_models.stream(custom, conversation, tools, effort):
+                    yield item
+                return
 
             try:
                 async for item in ask():
