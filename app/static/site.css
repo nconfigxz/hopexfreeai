@@ -583,7 +583,9 @@ h2 {
 .ws-popup::backdrop { background: rgba(0,0,0,.35); }
 .ws-popup small { display: block; margin-bottom: 14px; color: #666; }
 
-.work li details { font-size: 12px; color: #666; }
+.work li details { font-size: 12px; color: #666; interpolate-size: allow-keywords; }
+.work li details::details-content { block-size: 0; opacity: 0; overflow: hidden; transition: block-size .25s ease, opacity .2s ease, content-visibility .25s allow-discrete; }
+.work li details[open]::details-content { block-size: auto; opacity: 1; }
 .work li summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; cursor: pointer; }
 .work li summary::-webkit-details-marker { display: none; }
 .work li summary > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }

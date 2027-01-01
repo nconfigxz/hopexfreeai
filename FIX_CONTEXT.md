@@ -142,3 +142,16 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 ### Validation
 - `node --check app/static/site.js`, `git diff --check`: passed.
 - Deterministic Playwright run at 420x860 with a long reasoning and output stream: before `scrollbarWidth: auto` and scrollbar visible in screenshot; after `scrollbarWidth: none`, both pre blocks still scroll (`scrollHeight` 939/536 vs `clientHeight` 220), scrollbar absent in screenshot, and the chat page scrollbar remains unchanged. No other CSS rules modified.
+
+## Smooth close animation for step details (2027-01-01)
+
+### Outcome
+- Each collapsible step row (`<details>` for reasoning text and step input/output) now animates its content block height and opacity closed instead of snapping shut. The outer `Worked for ...` `.work-body` collapse already animated via grid rows and was left unchanged.
+- CSS-only fix using `::details-content` with `interpolate-size: allow-keywords`, `block-size: auto` when open and `0` when closed, plus `content-visibility .25s allow-discrete`.
+
+### Files and landmarks
+- `app/static/site.css:586-588`: `interpolate-size: allow-keywords` on `.work li details`; `::details-content` closed/open block-size and opacity transition rules.
+
+### Validation
+- Deterministic Playwright probe against the real page and CSS with a streamed reasoning + output step, Chromium 161 at 420x860: before fix, closing details dropped height from 190px to 14px immediately at t=0; after fix, sampled frames animate through 190 -> 163.2 -> 88.7 -> 55 -> 27.2 -> 18.3 -> 14.4px over roughly 250ms, and reopening works. Outer `.work-body` close still animates 67 -> 52.2 -> 22.3 -> 5 -> 0px.
+- Browser supports checks: `CSS.supports('selector(::details-content)')` and `CSS.supports('interpolate-size', 'allow-keywords')` both true. `git diff --check` passed; only the three CSS rule lines were added.
