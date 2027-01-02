@@ -340,3 +340,8 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
   - `get_model` chat step `Checking model`/`Checked model` verified; direct result included custom model name, provider NVIDIA NIM (nvidia), 128,000 context, Max reasoning; secrets/base URL excluded.
   - Model list long name truncated with ellipsis, context `128K` right-aligned on the same line, no stacking. Screenshots reviewed.
 - Kept reusable `tmp/pw` and `tmp/npm-cache`; removed only preview test scratch files/runtime/venv.
+
+## Preview reload icon clipping fix (2027-01-02)
+
+- Pulled Agent 1's newer `main` updates (`73a230b`) first; replaced the preview reload SVG with a centered Lucide-style rotate-cw path (`M21 12a9 9 0 1 1-9-9...` + `M21 3v5h-5`) that stays inside the 24x24 viewBox with stroke width, so the reload icon is not clipped on the full-screen preview toolbar.
+- `node --check app/static/preview.js` and `git diff --check` passed.
