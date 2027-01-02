@@ -1014,7 +1014,7 @@
         files: localFiles, skills: localSkills, agents_md: agentsMd,
         custom: window.hopeModel?.custom() || undefined,
         builtins: {
-          read: messages.some((m) => m.steps?.some((s) => s.name === 'read_builtin' && s.status === 'done')),
+          read: messages.flatMap((m) => m.steps || []).filter((s) => s.name === 'read_builtin' && s.status === 'done').map((s) => s.detail || '').join(','),
           off: await window.hopeLocal?.builtinsOff().catch(() => []) || [],
         },
       };

@@ -269,8 +269,9 @@
     const current = await listSkills();
     const existing = new Set(current.map((item) => item.name));
     const incoming = new Set(prepared.map((item) => item.name));
-    const added = [...incoming].filter((name) => !existing.has(name)).length;
-    if (current.length + added > MAX_SKILLS) throw new Error(`You can install up to ${MAX_SKILLS} skills.`);
+    // Built-in skills do not count toward the user's limit.
+    const added = prepared.filter((item) => !item.builtin && !existing.has(item.name)).length;
+    if (current.filter((item) => !item.builtin).length + added > MAX_SKILLS) throw new Error(`You can install up to ${MAX_SKILLS} skills.`);
     const db = await openDB();
     await new Promise((resolve, reject) => {
       const tx = db.transaction('skills', 'readwrite');
@@ -290,7 +291,7 @@
   }
 
   async function catalogSkills() {
-    return (await listSkills()).filter((skill) => !skill.off).slice(0, MAX_SKILLS).map(({ name, description }) => ({ name, description }));
+    return (await listSkills()).filter((skill) => !skill.off && !skill.builtin).slice(0, MAX_SKILLS).map(({ name, description }) => ({ name, description }));
   }
 
   const builtinsOff = async () => (await listSkills()).filter((skill) => skill.builtin && skill.off).map((skill) => skill.name);
@@ -592,7 +593,7 @@
         const have = new Set((await listSkills()).map((skill) => skill.name));
         const missing = (payload?.skills || []).filter((skill) => !have.has(skill.name));
         if (missing.length) await saveSkills(missing);
-        return { ok: true, result: missing.length ? `Installed built-in skills: ${missing.map((s) => s.name).join(', ')}. Now call read_builtin.` : 'Built-in skills are already installed. Call read_builtin if you have not read them in this chat.' };
+        return { ok: true, result: missing.length ? `Installed built-in skills: ${missing.map((s) => s.name).join(', ')}. Now call read_builtin with the names that fit.` : 'Built-in skills are already installed. Call read_builtin with the names that fit.' };
       }
       if (name === 'install_skill') {
         const skills = payload?.skills;

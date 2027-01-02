@@ -659,20 +659,18 @@ def create_app(
         system += "\n\n" + skill_list_text(skill_catalog)
         builtins = body.get("builtins") if isinstance(body.get("builtins"), dict) else {}
         builtins_off = {str(name) for name in builtins.get("off") or []} if isinstance(builtins.get("off"), list) else set()
-        if builtins.get("read") is True:
+        system += "\n\nBuilt-in skills (name: use):\n" + builtin_skills.catalog(builtins_off)
+        loaded = builtin_skills.text(builtins.get("read"), builtins_off) if builtins.get("read") else ""
+        if loaded:
             # Old tool results are shortened, so loaded skills live here for the rest of the chat.
-            system += ("\n\nBuilt-in skills are already loaded. Follow them, and do not call built_in or read_builtin again.\n"
-                       + builtin_skills.text(builtins_off))
-        else:
-            system += (
-                "\n\n# A MUST\nIf the message is a real task (coding, building, writing, research or planning), first call "
-                "built_in unless built-in skills are already installed, then read_builtin. Skip both for greetings, small "
-                "talk and quick questions."
-            )
+            system += "\n\nThese are already loaded. Follow them and do not read them again.\n" + loaded
         system += (
-            "\nFor a real task, check the installed skills first and use_skill every one that fits, not just one. Only if "
-            "none fit, use search_skills, then install_skill with https://codeload.github.com/OWNER/REPO/zip/HEAD; the user "
-            "is asked to approve it. Add at most 3 extra skills per task, and none for a trivial one."
+            "\n\n# A MUST\nFor a real task (coding, building, writing, research or planning): call built_in once if the "
+            "built-in skills are not installed, then read_builtin with every name that fits, usually 2 to 4, and check "
+            "installed skills too (use_skill). If no built-in or installed skill fits well, or the one you read is weak "
+            "for this task, skip it, use search_skills, and install_skill a better one with "
+            "https://codeload.github.com/OWNER/REPO/zip/HEAD; the user is asked to approve it, at most 3 per task. "
+            "Skip all of this for greetings, small talk and quick questions."
         )
         conversation = [{"role": "system", "content": system}, *history]
         base = len(conversation)
@@ -844,7 +842,7 @@ def create_app(
                             args = {}
                         if not isinstance(args, dict):
                             args = {}
-                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("name") or args.get("pattern") or args.get("symbol") or args.get("message") or args.get("steps") or args.get("text") or args.get("level") or "")[:200]}
+                        step = {"id": f"{turn}:{call['id']}", "name": call["name"], "detail": str(args.get("query") or args.get("names") or args.get("url") or args.get("target") or args.get("keys") or args.get("command") or args.get("path") or args.get("name") or args.get("pattern") or args.get("symbol") or args.get("message") or args.get("steps") or args.get("text") or args.get("level") or "")[:200]}
                         if call["name"] == "terminal":
                             command = str(args.get("command", ""))
                             if re.search(r"\b(pip3?|npm|pnpm|apt(-get)?|dnf|yum|uv)\s+(install|add|i)\b", command):
@@ -899,7 +897,9 @@ def create_app(
                                 asked = asked + card
                                 yield event({"ask": asked})
                         elif call["name"] == "read_builtin":
-                            ok, result = True, builtin_skills.text(builtins_off)
+                            result = builtin_skills.text(args.get("names"), builtins_off)
+                            ok = bool(result)
+                            result = result or "No such built-in skill. Use exact names from the list."
                         elif call["name"] == "search_skills":
                             query = f"{str(args.get('query', ''))[:300]} agent skill SKILL.md github"
                             ok, result = await run_tool("web_search", {"query": query})

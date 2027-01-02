@@ -28,6 +28,20 @@ def payload() -> list[dict]:
     return [{**skill, "builtin": True} for skill in SKILLS.values()]
 
 
-def text(off: set[str] = frozenset()) -> str:
-    parts = [f"## Built-in skill: {name}\n{skill['instructions']}" for name, skill in SKILLS.items() if name not in off]
-    return "\n\n".join([HOUSE_RULES, *parts]) if parts else "The user turned every built-in skill off."
+def _on(off: set[str]) -> dict[str, dict]:
+    return {name: skill for name, skill in SKILLS.items() if name not in off}
+
+
+def catalog(off: set[str] = frozenset()) -> str:
+    return "\n".join(f"- {name}: {skill['description'][:100]}" for name, skill in _on(off).items())
+
+
+def text(names: object, off: set[str] = frozenset()) -> str:
+    """The chosen skills in full; names may be a list or a comma separated string."""
+    items = names if isinstance(names, list) else re.split(r"[,\s]+", str(names or ""))
+    chosen, parts, size = _on(off), [], 0
+    for name in dict.fromkeys(str(item).strip().lower() for item in items):
+        if name in chosen and size < 80_000:
+            parts.append(f"## Built-in skill: {name}\n{chosen[name]['instructions']}")
+            size += len(parts[-1])
+    return "\n\n".join([HOUSE_RULES, *parts]) if parts else ""
