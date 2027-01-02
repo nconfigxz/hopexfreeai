@@ -840,3 +840,5 @@ button.back-link { border: 0; background: none; padding: 0; font: inherit; font-
   .preview-toast { animation: none !important; opacity: 1; transform: translateX(-50%); }
   .preview-frame-wrap[data-device=phone] { width: min(390px, 100%); }
 }
+.skill-approve small { display: block; margin: 8px 0 14px; color: #777; overflow-wrap: anywhere; }
+.skill-approve div { display: flex; justify-content: flex-end; gap: 8px; }

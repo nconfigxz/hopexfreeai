@@ -65,6 +65,9 @@ TOOLS.append({"type": "function", "function": {"name": "ask_user", "description"
     "Show the user a question card and stop until they answer. Use it when their choice changes what you do next; "
     "the user can always type their own answer."), "parameters": {"type": "object", "required": ["questions"],
     "properties": {"questions": {"type": "array", "items": _QUESTION, "description": "Any number of questions, all in one call"}}}}})
+TOOLS.append(_tool("built_in", "Install Hope's built-in skills in one step. Only for a real task, never for greetings or small talk."))
+TOOLS.append(_tool("read_builtin", "Read every built-in skill at once. Once per conversation, then follow them."))
+TOOLS.append(_tool("search_skills", "Search online for a skill, only when no installed skill fits the task.", query="What the skill should help with"))
 TOOLS.append({"type": "function", "function": {"name": "show_preview", "description": (
     "Create a free offline preview inside the user's chat. Provide html (optionally with css/js), markdown, "
     "a static multi-file project in files with an entry file, or path/file_id of a file in the user's browser Files. "

@@ -4,7 +4,7 @@
     "app/main.py": {
       "maxDuration": 300,
       "memory": 2048,
-      "includeFiles": "{app/static/**,config/hopexai.config.yaml}"
+      "includeFiles": "{app/static/**,app/builtin_skills/*.md,config/hopexai.config.yaml}"
     }
   },
   "schedules": {

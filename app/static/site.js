@@ -769,6 +769,9 @@
     use_skill: { running: 'Use skill', done: 'Use skill' },
     read_skill_file: { running: 'Reading skill file', done: 'Read skill file' },
     list_skills: { running: 'Checking skills', done: 'Checked skills' },
+    built_in: { running: 'Installing built in skills', done: 'Installed built in skills' },
+    read_builtin: { running: 'Reading built in skills', done: 'Read built in skills' },
+    search_skills: { running: 'Searching for skills', done: 'Found skills' },
     delete_skill: { running: 'Deleting skill', done: 'Deleted skill' },
     new_convo: { running: 'Starting new chat', done: 'Started new chat' },
     get_model: { running: 'Checking model', done: 'Checked model' },
@@ -1010,6 +1013,10 @@
         messages: wire, effort, resume, page,
         files: localFiles, skills: localSkills, agents_md: agentsMd,
         custom: window.hopeModel?.custom() || undefined,
+        builtins: {
+          read: messages.some((m) => m.steps?.some((s) => s.name === 'read_builtin' && s.status === 'done')),
+          off: await window.hopeLocal?.builtinsOff().catch(() => []) || [],
+        },
       };
       if (localImages.length) payload.local_images = localImages;
       const response = await fetch('/api/test', {

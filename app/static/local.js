@@ -261,7 +261,7 @@
       if (data.length > Math.ceil(MAX_SKILL_FILE * 4 / 3) + 8) throw new Error(`${path} is over the 2 MB skill file limit.`);
       return { path, content_type: String(item?.content_type || inferType(path)), data };
     });
-    return { name, description, instructions, files };
+    return { name, description, instructions, files, ...(raw.builtin === true && { builtin: true }) };
   }
 
   async function saveSkills(skills) {
@@ -290,7 +290,56 @@
   }
 
   async function catalogSkills() {
-    return (await listSkills()).slice(0, MAX_SKILLS).map(({ name, description }) => ({ name, description }));
+    return (await listSkills()).filter((skill) => !skill.off).slice(0, MAX_SKILLS).map(({ name, description }) => ({ name, description }));
+  }
+
+  const builtinsOff = async () => (await listSkills()).filter((skill) => skill.builtin && skill.off).map((skill) => skill.name);
+
+  async function setSkillOff(name, off) {
+    const skill = await getSkill(name);
+    if (!skill) return;
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('skills', 'readwrite');
+      tx.objectStore('skills').put({ ...skill, off });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    emitChange('skills');
+  }
+
+  // A skill found online can carry harmful instructions; each link is approved once.
+  function approveSkill(url, names) {
+    const KEY = 'hope-trusted-skills';
+    let trusted = [];
+    try { trusted = JSON.parse(localStorage.getItem(KEY)) || []; } catch { /* ask again */ }
+    if (trusted.includes(url)) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'ws-popup skill-approve';
+      const title = document.createElement('b');
+      title.textContent = `Install ${names.length > 3 ? `${names.length} skills` : names.join(', ')}?`;
+      const source = document.createElement('small');
+      source.textContent = url;
+      const row = document.createElement('div');
+      for (const [label, value] of [['Cancel', false], ['Install', true]]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = value ? 'button button-solid' : 'button';
+        button.textContent = label;
+        button.onclick = () => dialog.close(value ? 'yes' : '');
+        row.append(button);
+      }
+      dialog.append(title, source, row);
+      dialog.addEventListener('close', () => {
+        const yes = dialog.returnValue === 'yes';
+        if (yes) try { localStorage.setItem(KEY, JSON.stringify([...trusted, url].slice(-100))); } catch { /* not remembered */ }
+        dialog.remove();
+        resolve(yes);
+      });
+      document.body.append(dialog);
+      dialog.showModal();
+    });
   }
 
   // Reading helpers
@@ -539,9 +588,18 @@
         const outcome = await skillFileText(skill, file);
         return { ok: true, result: outcome.text, ...(outcome.image ? { image: outcome.image } : {}) };
       }
+      if (name === 'built_in') {
+        const have = new Set((await listSkills()).map((skill) => skill.name));
+        const missing = (payload?.skills || []).filter((skill) => !have.has(skill.name));
+        if (missing.length) await saveSkills(missing);
+        return { ok: true, result: missing.length ? `Installed built-in skills: ${missing.map((s) => s.name).join(', ')}. Now call read_builtin.` : 'Built-in skills are already installed. Call read_builtin if you have not read them in this chat.' };
+      }
       if (name === 'install_skill') {
         const skills = payload?.skills;
         if (!Array.isArray(skills) || !skills.length) throw new Error('No skill data was provided to install.');
+        if (payload.confirm && !(await approveSkill(payload.confirm, skills.map((item) => item.name)))) {
+          throw new Error('The user declined installing that skill. Do not retry it.');
+        }
         const saved = await saveSkills(skills);
         return { ok: true, result: `Installed ${saved.length === 1 ? 'skill' : 'skills'}: ${saved.map((item) => item.name).join(', ')}. They are saved in the user's browser Skills and available with use_skill.` };
       }
@@ -563,6 +621,8 @@
     clearFiles,
     renameFiles,
     catalogFiles,
+    builtinsOff,
+    setSkillOff,
     savePreview,
     getPreview,
     deletePreview,

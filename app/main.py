@@ -43,6 +43,7 @@ from . import browser
 from .file_store import FileStore
 from .file_tools import extract_local, read_attachment
 from . import sandbox
+from . import builtin_skills
 from .coding_tools import CODING_NAMES, CODING_TOOLS, wants_coding
 from .tools import TOOLS, questions_of, run_tool, top_urls
 from . import custom_models
@@ -656,6 +657,23 @@ def create_app(
             )
         system += "\n\n" + file_list_text(file_catalog)
         system += "\n\n" + skill_list_text(skill_catalog)
+        builtins = body.get("builtins") if isinstance(body.get("builtins"), dict) else {}
+        builtins_off = {str(name) for name in builtins.get("off") or []} if isinstance(builtins.get("off"), list) else set()
+        if builtins.get("read") is True:
+            # Old tool results are shortened, so loaded skills live here for the rest of the chat.
+            system += ("\n\nBuilt-in skills are already loaded. Follow them, and do not call built_in or read_builtin again.\n"
+                       + builtin_skills.text(builtins_off))
+        else:
+            system += (
+                "\n\n# A MUST\nIf the message is a real task (coding, building, writing, research or planning), first call "
+                "built_in unless built-in skills are already installed, then read_builtin. Skip both for greetings, small "
+                "talk and quick questions."
+            )
+        system += (
+            "\nFor a real task, check the installed skills first and use_skill every one that fits, not just one. Only if "
+            "none fit, use search_skills, then install_skill with https://codeload.github.com/OWNER/REPO/zip/HEAD; the user "
+            "is asked to approve it. Add at most 3 extra skills per task, and none for a trivial one."
+        )
         conversation = [{"role": "system", "content": system}, *history]
         base = len(conversation)
         resume = body.get("resume") or []
@@ -840,14 +858,26 @@ def create_app(
                                 "step_id": step["id"], "detail": step["detail"],
                             }
                             continue
+                        if call["name"] == "built_in":
+                            yield event({"step": {**step, "status": "running"}})
+                            pending[call["id"]] = {
+                                "id": call["id"], "name": "built_in", "args": {},
+                                "payload": {"skills": builtin_skills.payload()},
+                                "step_id": step["id"], "detail": "",
+                            }
+                            continue
                         if call["name"] == "install_skill":
                             yield event({"step": {**step, "status": "running"}})
                             try:
                                 limit = min(MAX_ZIP_BYTES_VERCEL if app_settings.vercel_runtime else MAX_ZIP_BYTES, 10_000_000)
                                 prepared = await prepare_install(args, guard, client, max_zip_bytes=limit)
+                                url = str(args.get("url") or "")
+                                typed = any(m.get("role") == "user" and url in str(m.get("content")) for m in history)
                                 pending[call["id"]] = {
                                     "id": call["id"], "name": "install_skill", "args": args,
-                                    "payload": {"skills": [serialize_skill(skill) for skill in prepared]},
+                                    # A link the user did not type was found online, so the page asks first.
+                                    "payload": {"skills": [serialize_skill(skill) for skill in prepared],
+                                                **({"confirm": url} if url and not typed else {})},
                                     "step_id": step["id"], "detail": step["detail"],
                                 }
                             except Exception as exc:
@@ -868,6 +898,11 @@ def create_app(
                             if ok:
                                 asked = asked + card
                                 yield event({"ask": asked})
+                        elif call["name"] == "read_builtin":
+                            ok, result = True, builtin_skills.text(builtins_off)
+                        elif call["name"] == "search_skills":
+                            query = f"{str(args.get('query', ''))[:300]} agent skill SKILL.md github"
+                            ok, result = await run_tool("web_search", {"query": query})
                         elif call["name"].startswith("browser_"):
                             ok, result, image = await session.run(call["name"], args)
                             shot = image or shot

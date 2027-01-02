@@ -69,7 +69,7 @@
     for (const skill of skills) {
       const count = (skill.files || []).length;
       const info = el('span', { className: 'skill-info' },
-        el('b', { textContent: skill.name }),
+        el('b', { textContent: `${skill.name}${skill.builtin ? ' · built in' : ''}${skill.off ? ' · off' : ''}` }),
         el('small', { textContent: skill.description || 'No description provided.' }),
         ...(count ? [el('em', { textContent: `${count} supporting ${count === 1 ? 'file' : 'files'}` })] : []));
       const chevron = el('span', { className: 'skill-chevron', ariaHidden: 'true' });
@@ -84,7 +84,7 @@
     if (!sheet.open) return;
     const rows = await local().listSkills();
     skills = rows;
-    const next = JSON.stringify(rows.map((skill) => [skill.name, skill.description, (skill.files || []).length]));
+    const next = JSON.stringify(rows.map((skill) => [skill.name, skill.description, (skill.files || []).length, skill.off]));
     if (next === drawn) return;
     drawn = next;
     draw();
@@ -124,8 +124,15 @@
     deleteButton.querySelector('span').innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.Trash}</svg>`;
     deleteButton.append('Delete');
     const close = el('button', { type: 'button', className: 'button button-solid', textContent: 'Close', onclick: () => shut(detail) });
+    const toggleButton = el('button', { type: 'button', className: 'button', textContent: skill.off ? 'Turn on' : 'Turn off' });
+    toggleButton.onclick = run(async () => {
+      skill.off = !skill.off;
+      toggleButton.textContent = skill.off ? 'Turn on' : 'Turn off';
+      await local().setSkillOff(skill.name, skill.off);
+      await refresh();
+    });
     detail.append(el('div', { className: 'skills-detail-head' }, title, close), description, files, instructions,
-      el('div', { className: 'skills-detail-foot' }, deleteButton));
+      el('div', { className: 'skills-detail-foot' }, toggleButton, deleteButton));
     detail.addEventListener('click', outside(detail));
     detail.onclose = () => detail.remove();
     document.body.append(detail);
