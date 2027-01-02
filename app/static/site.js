@@ -1301,7 +1301,7 @@
         .slice(-30).map((s) => `- ${stepTitle(s.name, s.status === 'running' ? 'stopped' : s.status, 0, s.detail)}${s.detail && s.name !== 'use_skill' ? `: ${s.detail.slice(0, 100)}` : ''}`),
       ...(problem ? [problem] : [])].join('\n').slice(0, 2500);
       // Keep every step, including reasoning and reading, so the full trace survives a reload.
-      return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : content), ...(ask && { ask }), ...(previews.length && { previews }), ...(trace && { trace }), ...(list.length && { steps: list }), ...(seen && { seen }) };
+      return { role: 'assistant', content: content || (ask ? 'I asked you a question.' : previews.length ? 'Here is the preview.' : content), ...(ask && { ask }), ...(previews.length && { previews }), ...(trace && { trace }), ...(list.length && { steps: list }), ...(seen && { seen }) };
     };
     try {
       await request(messages, effort, (text) => {
@@ -1342,8 +1342,8 @@
       typing = null;
       if (signal.aborted) throw new Error('stopped');
       // A question card is a complete reply, even without any text.
-      if (!answer.trim() && !ask) throw new Error('No response. Try again.');
-      render(replyNode, answer || 'I asked you a question.');
+      if (!answer.trim() && !ask && !previews.length) throw new Error('No response. Try again.');
+      render(replyNode, answer || (ask ? 'I asked you a question.' : 'Here is the preview.'));
       replyNode.classList.remove('is-waiting');
       work?.finish();
       if (current !== session) return;

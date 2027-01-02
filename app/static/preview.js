@@ -17,8 +17,9 @@
   };
   const esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const OFFLINE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+  const STORAGE_SHIM = `<script>for (const key of ['localStorage', 'sessionStorage']) { try { window[key].length; } catch { const data = new Map(); Object.defineProperty(window, key, { value: { getItem: (k) => data.has(String(k)) ? data.get(String(k)) : null, setItem: (k, v) => { data.set(String(k), String(v)); }, removeItem: (k) => { data.delete(String(k)); }, clear: () => data.clear(), key: (i) => [...data.keys()][i] ?? null, get length() { return data.size; } } }); } }</scr` + `ipt>`;
   const injectOfflineCsp = (html) => {
-    const meta = `<meta http-equiv="Content-Security-Policy" content="${esc(OFFLINE_CSP)}">`;
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${esc(OFFLINE_CSP)}">${STORAGE_SHIM}`;
     if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, `$&${meta}`);
     if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, `$&<head>${meta}</head>`);
     return meta + html;
@@ -317,9 +318,6 @@
     const existing = document.querySelector('dialog.preview-screen');
     if (existing) existing.remove();
     const dialog = el('dialog', { className: 'preview-screen' });
-    dialog.dataset.theme = record.theme === 'dark' ? 'dark' : 'light';
-    if (record.background) dialog.style.setProperty('--preview-bg', record.background);
-    if (record.accent) dialog.style.setProperty('--preview-accent', record.accent);
     let closing = false;
     let toastTimer = 0;
     const shut = () => {
@@ -328,12 +326,13 @@
       dialog.classList.add('is-closing');
       window.setTimeout(() => { dialog.classList.remove('is-closing'); dialog.close(); }, 190);
     };
-    const closeBtn = el('button', { type: 'button', className: 'button', textContent: 'Back', onclick: shut });
-    const title = el('span', { className: 'preview-title', textContent: record.title || 'Preview' });
-    const offline = el('span', { className: 'preview-offline', textContent: 'Offline' });
-    const tools = el('div', { className: 'preview-tools' }, offline);
+    const closeBtn = el('button', { type: 'button', className: 'preview-back', 'aria-label': 'Back', onclick: shut });
+    closeBtn.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+    closeBtn.setAttribute('aria-label', 'Back');
+    const title = el('span', { className: 'preview-title' },
+      el('b', { textContent: record.title || 'Preview' }), el('small', { textContent: 'Offline preview' }));
+    const tools = el('div', { className: 'preview-tools' });
     const wrap = el('div', { className: 'preview-frame-wrap' });
-    if (record.background) wrap.style.background = record.background;
     const stage = el('div', { className: 'preview-stage' }, wrap);
     let device = record.viewport === 'phone' ? 'phone' : record.viewport === 'desktop' ? 'desktop' : 'auto';
     const setDevice = (value) => {
@@ -378,7 +377,7 @@
       tools.append(phone, desktop, reload);
     }
     const bar = el('div', { className: 'preview-bar' }, closeBtn, title, tools);
-    const toast = el('div', { className: 'preview-toast', role: 'status', textContent: 'Offline preview. External network requests and CDN assets are limited.' });
+    const toast = el('div', { className: 'preview-toast', role: 'status', textContent: 'External links and CDN files do not load here.' });
     dialog.append(bar, stage, toast);
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); shut(); });
     dialog.addEventListener('close', () => {

@@ -69,7 +69,7 @@ TOOLS.append(_tool("built_in", "Install Hope's built-in skills in one step. Only
 TOOLS.append(_tool("read_builtin", "Read built-in skills in full, then follow them. Pick every one that fits, in one call.", names="Comma separated names from the built-in skill list"))
 TOOLS.append(_tool("search_skills", "Search online for a skill, only when no installed skill fits the task.", query="What the skill should help with"))
 TOOLS.append({"type": "function", "function": {"name": "show_preview", "description": (
-    "Create a free offline preview inside the user's chat. Provide html (optionally with css/js), markdown, "
+    "Create a free offline preview inside the user's chat, for work they will want to look at or review, asked or not. Match a clean, simple style unless they want another. Provide html (optionally with css/js), markdown, "
     "a static multi-file project in files with an entry file, or path/file_id of a file in the user's browser Files. "
     "The chat shows a Preview card; tapping it opens a full-screen offline preview. External network requests, CDNs "
     "and remote assets are blocked; inline everything needed or provide files/assets directly."), "parameters": {
