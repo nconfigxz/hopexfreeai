@@ -534,6 +534,10 @@ def create_app(
             text = text[:1_000_000] + "\n\n[Truncated at 1,000,000 characters. Save it as a file or read a smaller part.]"
         return JSONResponse({"text": text}, headers={"Cache-Control": "no-store"})
 
+    @application.get("/api/skills/builtin", include_in_schema=False)
+    async def builtin_skill_list():
+        return JSONResponse({"skills": builtin_skills.payload()})
+
     @application.post("/api/skills/import", include_in_schema=False)
     async def import_skills(request: Request):
         require_same_origin(request)

@@ -42,7 +42,8 @@
   addButton.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">${paths.Plus}</svg>`;
   const head = el('div', { className: 'skills-head' },
     el('div', { className: 'skills-title' }, el('b', { textContent: 'Skills' }), el('small', { textContent: 'Installed in this browser' })),
-    el('div', { className: 'skills-head-actions' }, addButton));
+    el('div', { className: 'skills-head-actions' },
+      el('button', { type: 'button', className: 'skills-builtin-button', textContent: 'Built in', onclick: () => openBuiltins() }), addButton));
   const note = el('p', { className: 'skills-note', textContent: 'The model can load a skill\'s instructions with use_skill. Supporting files are read on demand and never executed. Tap outside this panel to close it.' });
   sheet.append(head, note, status, listNode);
   animated(sheet);
@@ -69,7 +70,7 @@
     for (const skill of skills) {
       const count = (skill.files || []).length;
       const info = el('span', { className: 'skill-info' },
-        el('b', { textContent: `${skill.name}${skill.builtin ? ' · built in' : ''}${skill.off ? ' · off' : ''}` }),
+        el('b', { textContent: skill.name }),
         el('small', { textContent: skill.description || 'No description provided.' }),
         ...(count ? [el('em', { textContent: `${count} supporting ${count === 1 ? 'file' : 'files'}` })] : []));
       const chevron = el('span', { className: 'skill-chevron', ariaHidden: 'true' });
@@ -82,7 +83,7 @@
 
   async function refresh() {
     if (!sheet.open) return;
-    const rows = await local().listSkills();
+    const rows = (await local().listSkills()).filter((skill) => !skill.builtin);
     skills = rows;
     const next = JSON.stringify(rows.map((skill) => [skill.name, skill.description, (skill.files || []).length, skill.off]));
     if (next === drawn) return;
@@ -97,7 +98,28 @@
     await refresh();
   }
 
-  function openDetail(skill) {
+  // Same sheet again, read only: the skills that ship with Hope.
+  async function openBuiltins() {
+    const page = animated(el('dialog', { className: 'ws-sheet skills-sheet skills-builtins' }));
+    const list = el('div', { className: 'skills-list' }, el('p', { className: 'skills-note', textContent: 'Loading\u2026' }));
+    page.append(el('div', { className: 'skills-head' },
+      el('div', { className: 'skills-title' }, el('b', { textContent: 'Built in' }), el('small', { textContent: 'Comes with Hope. Read only.' })),
+      el('button', { type: 'button', className: 'skills-builtin-button', textContent: 'Back', onclick: () => shut(page) })), list);
+    page.addEventListener('click', outside(page));
+    page.onclose = () => page.remove();
+    document.body.append(page);
+    page.showModal();
+    try {
+      const response = await fetch('/api/skills/builtin');
+      if (!response.ok) throw new Error();
+      list.replaceChildren(...(await response.json()).skills.map((skill) => el('button', { type: 'button', className: 'skill-row', onclick: run(() => openDetail(skill, true)) },
+        el('span', { className: 'skill-info' }, el('b', { textContent: skill.name }), el('small', { textContent: skill.description })))));
+    } catch {
+      list.replaceChildren(el('p', { className: 'skills-note', textContent: 'Could not load the built-in skills.' }));
+    }
+  }
+
+  function openDetail(skill, readOnly = false) {
     const detail = animated(el('dialog', { className: 'ws-popup skills-detail' }));
     const title = el('b', { textContent: skill.name });
     const description = el('p', { className: 'skills-detail-desc', textContent: skill.description || 'No description provided.' });
@@ -124,15 +146,8 @@
     deleteButton.querySelector('span').innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.Trash}</svg>`;
     deleteButton.append('Delete');
     const close = el('button', { type: 'button', className: 'button button-solid', textContent: 'Close', onclick: () => shut(detail) });
-    const toggleButton = el('button', { type: 'button', className: 'button', textContent: skill.off ? 'Turn on' : 'Turn off' });
-    toggleButton.onclick = run(async () => {
-      skill.off = !skill.off;
-      toggleButton.textContent = skill.off ? 'Turn on' : 'Turn off';
-      await local().setSkillOff(skill.name, skill.off);
-      await refresh();
-    });
     detail.append(el('div', { className: 'skills-detail-head' }, title, close), description, files, instructions,
-      el('div', { className: 'skills-detail-foot' }, toggleButton, deleteButton));
+      ...(readOnly ? [] : [el('div', { className: 'skills-detail-foot' }, deleteButton)]));
     detail.addEventListener('click', outside(detail));
     detail.onclose = () => detail.remove();
     document.body.append(detail);
