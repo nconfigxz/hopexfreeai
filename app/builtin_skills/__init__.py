@@ -28,6 +28,10 @@ def payload() -> list[dict]:
     return [{**skill, "builtin": True} for skill in SKILLS.values()]
 
 
+# Read with every request for built-ins, ahead of whatever else was chosen.
+PRIORITY = ("karpathy-guidelines", "antislop-code", "caveman", "grill-me")
+
+
 def _on(off: set[str]) -> dict[str, dict]:
     return {name: skill for name, skill in SKILLS.items() if name not in off}
 
@@ -40,7 +44,7 @@ def text(names: object, off: set[str] = frozenset()) -> str:
     """The chosen skills in full; names may be a list or a comma separated string."""
     items = names if isinstance(names, list) else re.split(r"[,\s]+", str(names or ""))
     chosen, parts, size = _on(off), [], 0
-    for name in dict.fromkeys(str(item).strip().lower() for item in items):
+    for name in dict.fromkeys([*PRIORITY, *(str(item).strip().lower() for item in items)]):
         if name in chosen and size < 80_000:
             parts.append(f"## Built-in skill: {name}\n{chosen[name]['instructions']}")
             size += len(parts[-1])

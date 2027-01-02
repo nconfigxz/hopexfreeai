@@ -670,7 +670,8 @@ def create_app(
             system += "\n\nThese are already loaded. Follow them and do not read them again.\n" + loaded
         system += (
             "\n\n# A MUST\nFor a real task (coding, building, writing, research or planning): call built_in once if the "
-            "built-in skills are not installed, then read_builtin with every name that fits, usually 2 to 4, and check "
+            "built-in skills are not installed, then read_builtin. karpathy-guidelines, antislop-code, caveman and grill-me always load and take priority; "
+            "add every other name that fits, usually 1 to 3, and check "
             "installed skills too (use_skill). If no built-in or installed skill fits well, or the one you read is weak "
             "for this task, skip it, use search_skills, and install_skill a better one with "
             "https://codeload.github.com/OWNER/REPO/zip/HEAD; the user is asked to approve it, at most 3 per task. "
