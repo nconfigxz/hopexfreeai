@@ -674,8 +674,9 @@ def create_app(
             system += "\n\nThese are already loaded. Follow them and do not read them again.\n" + loaded
         system += (
             "\n\n# A MUST\nFor a real task (coding, building, writing, research or planning): call built_in once if the "
-            "built-in skills are not installed, then read_builtin. karpathy-guidelines, antislop-code, caveman and grill-me always load and take priority; "
-            "add every other name that fits, usually 1 to 3, and check "
+            "built-in skills are not installed, then read skills ONE BY ONE with read_builtin, one exact name per call "
+            "(never several names in one call). Start with the priority skills karpathy-guidelines, antislop-code, caveman "
+            "and grill-me one by one, then add every other name that fits, usually 1 to 3, and check "
             "installed skills too (use_skill). If no built-in or installed skill fits well, or the one you read is weak "
             "for this task, skip it, use search_skills, and install_skill a better one with "
             "https://codeload.github.com/OWNER/REPO/zip/HEAD; the user is asked to approve it, at most 3 per task. "
@@ -780,7 +781,8 @@ def create_app(
                     # Show a step at once so a slow model never looks frozen.
                     phase = None
                     if effort != "off":
-                        phase = {"id": f"thinking_{thinking_count}", "name": "thinking" if len(conversation) == base else "reading"}
+                        # Every reasoning round is its own Thinking step, including after tools or local resume.
+                        phase = {"id": f"thinking_{thinking_count}", "name": "thinking"}
                         thinking_count += 1
                         thinking_id = phase["id"]
                         yield event({"step": {**phase, "status": "running"}})
@@ -906,9 +908,10 @@ def create_app(
                                 asked = asked + card
                                 yield event({"ask": asked})
                         elif call["name"] == "read_builtin":
-                            result = builtin_skills.text(args.get("names"), builtins_off)
+                            wanted = str(args.get("name") or "").strip()
+                            result = builtin_skills.one(wanted, builtins_off)
                             ok = bool(result)
-                            result = result or "No such built-in skill. Use exact names from the list."
+                            result = result or f"No such built-in skill: {wanted or '(missing name)'}. Pass one exact name from the list."
                         elif call["name"] == "search_skills":
                             query = f"{str(args.get('query', ''))[:300]} agent skill SKILL.md github"
                             ok, result = await run_tool("web_search", {"query": query})

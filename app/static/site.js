@@ -770,7 +770,7 @@
     read_skill_file: { running: 'Reading skill file', done: 'Read skill file' },
     list_skills: { running: 'Checking skills', done: 'Checked skills' },
     built_in: { running: 'Installing built in skills', done: 'Installed built in skills' },
-    read_builtin: { running: 'Reading built in skills', done: 'Read built in skills' },
+    read_builtin: { running: 'Reading built in skill', done: 'Read built in skill' },
     search_skills: { running: 'Searching for skills', done: 'Found skills' },
     delete_skill: { running: 'Deleting skill', done: 'Deleted skill' },
     new_convo: { running: 'Starting new chat', done: 'Started new chat' },

@@ -40,6 +40,15 @@ def catalog(off: set[str] = frozenset()) -> str:
     return "\n".join(f"- {name}: {skill['description'][:100]}" for name, skill in _on(off).items())
 
 
+def one(name: object, off: set[str] = frozenset()) -> str:
+    """One chosen built-in skill in full, so each read is its own step."""
+    key = str(name or "").strip().lower()
+    skill = _on(off).get(key)
+    if not skill:
+        return ""
+    return "\n\n".join([HOUSE_RULES, f"## Built-in skill: {key}\n{skill['instructions']}"])
+
+
 def text(names: object, off: set[str] = frozenset()) -> str:
     """The chosen skills in full; names may be a list or a comma separated string."""
     items = names if isinstance(names, list) else re.split(r"[,\s]+", str(names or ""))

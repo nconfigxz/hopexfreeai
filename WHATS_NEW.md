@@ -80,6 +80,12 @@ This session moved `/test` Files and Skills to a local-first browser model, remo
 - Added local tool `get_model` with `Checking model` → `Checked model` step; returns current model name/ID, provider, context window/used/remaining/percent, and reasoning option/label without exposing API keys or base URLs.
 - Fixed custom model list rows: model name stays single-line with ellipsis truncation; context size stays fixed right-aligned (`nowrap`, tabular numerals) and never stacks. Full model name/id remains in the title attribute.
 
+## Built-in skills read one by one and per-round Reasoning steps
+
+- `read_builtin` now takes one `name` and returns only that built-in skill, so every skill read appears as its own Work step instead of one step loading every chosen skill. The prompt tells the model to read the four priority skills and any fitting extras one call at a time.
+- `GET /api/test` reasoning phases are now all named `thinking` (including after tool results and local browser bridge resumes), so every model round shows its own expandable Thinking/Thought step instead of being folded under "Reading results".
+- Updated the Vercel includeFiles test to match the bundled `app/builtin_skills/*.md` files.
+
 ## Validation
 
 - `pytest` via temporary virtualenv: 80 tests passed excluding the untouched legacy `tests/test_workspace_store.py`. `tests/test_skills.py` and `tests/test_local_bridge.py`: 12 passed. Full suite: 81 passed, 3 pre-existing failures in `tests/test_workspace_store.py` (legacy Blob sweep/marker tests, unrelated to these changes).

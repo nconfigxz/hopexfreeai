@@ -35,6 +35,23 @@ def text_stream(text: str) -> httpx.Response:
     ])
 
 
+def reasoning_stream(thought: str, text: str = "", calls: list[dict] | None = None) -> httpx.Response:
+    delta: dict = {"role": "assistant", "reasoning_content": thought}
+    if calls is not None:
+        delta["tool_calls"] = [{
+            "index": index, "id": call["id"], "type": "function",
+            "function": {"name": call["name"], "arguments": json.dumps(call["arguments"]) if not isinstance(call["arguments"], str) else call["arguments"]},
+        } for index, call in enumerate(calls)]
+    elif text:
+        delta["content"] = text
+    return sse_response([
+        {"id": "up-stream", "object": "chat.completion.chunk", "model": "private-model-name",
+         "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+        {"id": "up-stream", "object": "chat.completion.chunk", "model": "private-model-name",
+         "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if calls is not None else "stop"}]},
+    ])
+
+
 def tool_call_stream(calls: list[dict]) -> httpx.Response:
     events = []
     for index, call in enumerate(calls):
@@ -392,3 +409,34 @@ async def test_import_extract_routes_are_stateless_and_validated(tmp_path):
             content=b"nope",
         )
         assert forbidden.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_builtin_reads_one_skill_per_step_and_reasoning_rounds_are_thinking_steps(tmp_path):
+    provider = ScriptedProvider([
+        reasoning_stream("First thought", calls=[
+            {"id": "call_read_a", "name": "read_builtin", "arguments": {"name": "karpathy-guidelines"}},
+            {"id": "call_read_b", "name": "read_builtin", "arguments": {"name": "frontend-design"}},
+        ]),
+        reasoning_stream("Second thought", text="Done."),
+    ])
+    async with make_env(tmp_path, provider) as env:
+        client = env["client"]
+        response = await client.post("/api/test", headers=HEADERS, json={
+            "messages": [{"role": "user", "content": "Build a page"}], "effort": "high",
+        })
+        assert response.status_code == 200, response.text
+        steps = [event["step"] for event in events_of(response) if "step" in event]
+        reads = [step for step in steps if step["name"] == "read_builtin" and step["status"] == "done"]
+        assert [step["detail"] for step in reads] == ["karpathy-guidelines", "frontend-design"]
+        assert "## Built-in skill: karpathy-guidelines" in reads[0]["output"]
+        assert "## Built-in skill: frontend-design" not in reads[0]["output"]
+        assert "## Built-in skill: frontend-design" in reads[1]["output"]
+        assert "## Built-in skill: karpathy-guidelines" not in reads[1]["output"]
+        thoughts = [step for step in steps if step["name"] == "thinking" and step.get("thought")]
+        assert [step["thought"] for step in thoughts] == ["First thought", "Second thought"]
+        assert len({step["id"] for step in thoughts}) == 2
+        assert not any(step["name"] == "reading" for step in steps)
+        schema = next(tool["function"]["parameters"] for tool in provider.upstream_chats[0]["tools"]
+                      if tool["function"]["name"] == "read_builtin")
+        assert list(schema["properties"]) == ["name"]

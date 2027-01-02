@@ -148,5 +148,5 @@ def test_vercel_entrypoint_and_function_settings_are_single_backend():
     assert vercel["functions"]["app/main.py"]["maxDuration"] == 300
     include_files = vercel["functions"]["app/main.py"]["includeFiles"]
     assert isinstance(include_files, str)
-    assert include_files == "{app/static/**,config/hopexai.config.yaml}"
+    assert include_files == "{app/static/**,app/builtin_skills/*.md,config/hopexai.config.yaml}"
     assert vercel.get("rewrites") is None

@@ -345,3 +345,15 @@ Final answers now use a steady small-chunk reveal (up to four Unicode characters
 
 - Pulled Agent 1's newer `main` updates (`73a230b`) first; replaced the preview reload SVG with a centered Lucide-style rotate-cw path (`M21 12a9 9 0 1 1-9-9...` + `M21 3v5h-5`) that stays inside the 24x24 viewBox with stroke width, so the reload icon is not clipped on the full-screen preview toolbar.
 - `node --check app/static/preview.js` and `git diff --check` passed.
+
+## Built-in skill reads one by one and per-round Reasoning steps (2027-01-02)
+
+### Outcome
+- Built-in skills: `app/builtin_skills/__init__.py` adds `one(name, off)` returning one skill with house rules; `read_builtin` schema now has a single required `name`; server handler uses `one()` and rejects missing/unknown names; prompt requires calling `read_builtin` once per skill (priority four first, then fitting extras) and client step labels are singular (`Reading built in skill` / `Read built in skill`). Historical `builtins.read` aggregation still works because each done step detail is one name.
+- Reasoning steps: every model round now emits phase name `thinking` (instead of `reading` after the first round), so tool-result rounds and local-bridge resumes each render their own expandable Thinking/Thought step. Clients still render legacy saved `reading` steps as before.
+- Updated `tests/test_vercel_settings.py` expected includeFiles to include `app/builtin_skills/*.md` (pre-existing mismatch from Agent 1 built-in skill bundling).
+
+### Validation
+- `pytest -q tests/test_local_bridge.py` new test `test_builtin_reads_one_skill_per_step_and_reasoning_rounds_are_thinking_steps` plus preview/skills tests: 9 passed; suite excluding legacy workspace tests: 82 passed (after includeFiles expectation fix).
+- `node --check app/static/site.js`, `py_compile app/main.py app/tools.py app/builtin_skills/__init__.py`, `git diff --check` passed; standalone `builtin_skills.one` unit check passed.
+- Temporary validation venv removed after checks; reusable `tmp/pw` and `tmp/npm-cache` kept.
